@@ -11,6 +11,7 @@ What's new in Forward, newest first.
 - A written how-to-play guide for screen readers and link previews.
 
 ### Changed
+- Later tiers are a bit faster than before.
 - **The ending is within reach:** the run is much shorter, difficulty climbs more gently and the dragon's charge fills faster.
 - **Much less damage:** plain blocks and hazards take half a heart, red blocks 1 heart, black blocks 2 hearts (no more instant kills from blocks).
 - Every plain block now has a bright outline.
@@ -29,6 +30,7 @@ What's new in Forward, newest first.
 - The ground blends slightly faster between biomes.
 
 ### Patched
+- The dragon and ship vanishing after a freeze: a likely cause is fixed, and the game now pauses and repairs the screen if it freezes.
 - Hazards no longer land on top of blocks or plug the only gap, and gaps are roomier.
 - Changing build after dying no longer restarts the whole run.
 - Fairer hitboxes on blocks and bats.

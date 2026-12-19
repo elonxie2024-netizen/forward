@@ -93,6 +93,9 @@
 </ul>
 </main>
 <script>
+// Pre-painted art lives in ordinary memory: a graphics-process reset (a freeze and white flash) cannot wipe it.
+{ const get = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, o) { return get.call(this, type, this.id === 'c' ? o : Object.assign({ willReadFrequently: true }, o)); }; }
 const cv = document.getElementById('c'); let ctx = cv.getContext('2d');   // ctx is swapped briefly while sprites are painted offscreen
 const W = cv.width, H = cv.height, TAU = Math.PI * 2, CELL = 40;
 
@@ -813,7 +816,7 @@ function update(rdt) {
   s.boost += (target - s.boost) * Math.min(1, dt * 6);   // ease into faster/slower
   s.bsp += ((s.biome.speed || 1) - s.bsp) * Math.min(1, dt * 1.5);
   // base speed climbs quickly at first, then keeps creeping up (no hard cap). The lair runs at a steady pace.
-  s.speed = (L ? 280 : (180 + 110 * (1 - Math.exp(-s.dist / 6000)) + 120 * (1 - Math.exp(-s.dist / 160000))) * s.bsp) * s.boost * build.speed * fx.speed;
+  s.speed = (L ? 280 : (180 + 110 * (1 - Math.exp(-s.dist / 6000)) + 210 * (1 - Math.exp(-s.dist / 160000))) * s.bsp) * s.boost * build.speed * fx.speed;
   const dy = s.speed * dt;
   s.dist += dy;
   if (!L) { s.distScore += dy / 10 * levelMult(s.dist) * build.score; s.normScore += dy / 10 * levelMult(s.dist) * rankMult(); }   // normScore is the score the rank is read from
@@ -5959,7 +5962,7 @@ function draw() {
 
   const gc = GRADE[s.biome.id];
   if (gc) { ctx.save(); ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = .3; ctx.fillStyle = gc; ctx.fillRect(0, 0, W, H); ctx.restore(); }
-  drawBloom(.3);
+  if (!L) drawBloom(.3);                                 // the glow filter is the heaviest thing on the graphics chip: not in the dragon fight
 
   const vg = ctx.createRadialGradient(W / 2, H * .55, H * .35, W / 2, H * .55, H * .85);   // darkened edges: depth and focus
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.38)');
@@ -6175,7 +6178,7 @@ function pauseClick(x, y) {
 function skipToBiome(id) {                                // dev only: jump straight into any biome. The run no longer counts for a best score.
   const s = state; s.dev = true; devOpen = false; paused = false; resumeT = 3; s.over = false; s.wind = false; s.win = false;
   s.hp = s.maxHp; s.armor = 0; s.inv = 2; s.px = W / 2; s.vx = 0; s.trail = [];
-  const snap = () => { s.prev = null; s.fade = 1; s.sky = { top: s.biome.sky[0].slice(), bot: s.biome.sky[1].slice() }; };     // no cross-fade from the old place: it showed the old floor through the new one
+  const snap = () => { s.bsp = s.biome.speed || 1; s.boost = 1; s.prev = null; s.fade = 1; s.sky = { top: s.biome.sky[0].slice(), bot: s.biome.sky[1].slice() }; };     // no cross-fade from the old place: it showed the old floor through the new one
   if (id === 'lair') { s.tier = TIERS.length; s.lair = null; enterLair(false); clearField(); snap(); return; }
   const ti = TIERS.findIndex(t => t.pool.includes(id)), rest = TIERS[ti].pool.filter(x => x !== id);
   for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
@@ -6346,10 +6349,20 @@ function drawMenu(dt) {
   });
 }
 
+// After a freeze the picture may be damaged: start the screen clean, repaint the dragon's cached art and pause so nobody dies unseen.
+function recover() {
+  cv.width = W;                                          // clears every leftover drawing state on the main canvas
+  DRG = null;
+  const s = state;
+  if (s) { if (!Number.isFinite(s.px)) s.px = W / 2; if (!Number.isFinite(s.vx)) s.vx = 0; }
+  if (mode === 'play') pauseGame();
+}
+cv.addEventListener('contextlost', e => e.preventDefault());
+cv.addEventListener('contextrestored', recover);
 function loop(now) {
   pumpFloors(4);
   const gap = now - last, dt = Math.min(0.05, gap / 1000); last = now;
-  if (gap > 700 && mode === 'play') diag = { msg: 'Stalled ' + (gap / 1000).toFixed(1) + 's (the page froze, then resumed)', t: now };       // diagnostics: shows on screen for a few seconds
+  if (gap > 700 && mode === 'play') diag = { msg: 'Stalled ' + (gap / 1000).toFixed(1) + 's (froze, then resumed; paused and repaired)', t: now }; if (gap > 700 && mode === 'play') recover();       // diagnostics: shows on screen for a few seconds
   if (mode === 'play' && devArmed && !state.over && !paused) { devArmed = false; devToast = 0; devOpen = true; pauseGame(); }      // typed cheeseburger outside a run: open the grid as soon as play starts
   try {
   if (mode === 'menu') drawMenu(dt);
