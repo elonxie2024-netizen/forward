@@ -30,5 +30,4 @@ Going faster earns more points; slowing down earns less.
 ## Notes
 
 - Best scores are saved in your browser (local storage), per build.
-- Testing aid: type `cheeseburger` at any point to open a biome-skip grid once you are playing. It is a developer tool, so skip as you like but it is not part of a normal run.
 - Made with Claude Code.
