@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>Forward</title>
+<meta name="description" content="Forward is a free browser game: a top-down scrolling runner where your ship dodges obstacles and hazards, collects diamonds and survives five tiers of biomes before fighting a volcano dragon.">
+<meta property="og:title" content="Forward">
+<meta property="og:description" content="Forward is a free browser game: a top-down scrolling runner where your ship dodges obstacles and hazards, collects diamonds and survives five tiers of biomes before fighting a volcano dragon.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html, body { margin: 0; height: 100%; background: #05060d; overflow: hidden; }
@@ -12,7 +15,7 @@
 </style>
 </head>
 <body>
-<canvas id="c" width="480" height="800"></canvas>
+<canvas id="c" width="480" height="800">Forward is a free browser game: a top-down scrolling runner where your ship dodges obstacles and hazards, collects diamonds and survives five tiers of biomes before fighting a volcano dragon. Steer with the mouse or arrow keys, left click to go faster, right click to go slower, Esc or P to pause.</canvas>
 <script>
 const cv = document.getElementById('c'); let ctx = cv.getContext('2d');   // ctx is swapped briefly while sprites are painted offscreen
 const W = cv.width, H = cv.height, TAU = Math.PI * 2, CELL = 40;
