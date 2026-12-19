@@ -77,7 +77,6 @@
 <li>Bat swarm: A rippling line of bats sweeps across; read the wave and slip through a gap.</li>
 <li>Shock crystal: The crystal charges, then rings of sparks roll out; slip between the sparks.</li>
 <li>Conveyor belts: Belts shove you sideways, each the opposite way; the saws at the ends bite.</li>
-<li>Piston presses: Two gates, one always green: switch to the open corridor before the lamps turn red.</li>
 <li>Steam vents: Vents burst in a rolling sequence; watch the rings fill and run with the wave.</li>
 <li>Anglerfish: The pale lure is bait. Get close and the jaws lunge, so veer away when its eyes flare.</li>
 <li>Giant tentacle: A tentacle swings out of the dark; hide beyond its reach or under its swing.</li>
@@ -105,10 +104,11 @@ let mode = 'menu', menuSel = 0;      // 'menu' build select | 'play' | 'debrief'
 // ================= tuning =================
 const SEG_LEN = [9000, 12500, 16500, 21000, 26000];   // distance per biome, grows each tier
 const GOLD_RATE = 0.01;                    // 1% of diamonds are gold (worth more points)
-const HEAL_RATE = 0.005;                   // green half-heart pluses and silver pluses: 0.5% per diamond slot each
-const SILVER_SPEED = 0.85;                 // silver plus runs forward at this fraction of your speed (when first seen)
+const HEAL_RATE = 0.02;                    // green half-heart pluses and silver pluses: 2% per diamond slot each
+const SILVER_SPEED = 0.7;                  // silver plus runs forward at this fraction of your speed (when first seen)
 const LONG_CHAIN_RATE = 0.05;              // default chance a chain is a rare extra-long one
 const SECOND_WIND_IMMUNITY = 2.5;
+const HIT_GRACE = 0.5;                     // extra seconds of protection after any hit, on top of the build's own
 // boss
 const DRAGON_HITS = 5;                     // full-meter hits to win (one per phase; the last one lands during the enrage)
 const BT_TIME = 3, BT_SLOW = 0.1;          // bullet time: real seconds to aim, and the world's speed during it
@@ -153,15 +153,15 @@ const TIERS = [
   { pool: ['storm', 'cave', 'factory', 'abyss'],    pick: 3 },
   { pool: ['moon', 'space', 'grid', 'ashlands'],    pick: 3 },
 ];
-const TIER_HAZARDS = ['Small and normal blocks', 'Heavy red blocks appear', 'Black deadly blocks, sliding blocks', 'Dense fields, faster, in the dark', 'Everything, relentless'];
+const TIER_HAZARDS = ['Normal blocks', 'Heavy red blocks appear', 'Black deadly blocks, sliding blocks', 'Dense fields, faster, in the dark', 'Everything, relentless'];
 // Difficulty is continuous: 0 at the start, 5 at the end of tier 5. It climbs inside every biome, not just between tiers.
 function diffNow() {
   const s = state; if (s.lair) return TIERS.length;
   const len = SEG_LEN[Math.min(s.tier, TIERS.length - 1)], within = clamp(1 - (s.segEnd - s.dist) / len, 0, 1);
   return Math.min(TIERS.length, s.tier + (s.bi + within) / s.order.length);
 }
-const pHeavyAt = d => d < 0.4 ? 0 : Math.min(0.34, 0.045 * d + 0.008 * d * d);
-const pDeadlyAt = d => d < 1.3 ? 0 : Math.min(0.10, 0.014 * (d - 1.3) + 0.003 * d * d / 4);
+const pHeavyAt = d => d < 0.4 ? 0 : Math.min(0.2, 0.03 * d + 0.004 * d * d);
+const pDeadlyAt = d => d < 1.3 ? 0 : Math.min(0.04, 0.012 * (d - 1.3));
 const pSpecialAt = d => Math.min(.24, .07 + .035 * d);
 // Armor: golden half-hearts earned by healing when already full. They soak hits first and are lost at the next checkpoint.
 const MAX_ARMOR = 4;
@@ -173,8 +173,8 @@ function healBy(units, x, y, label, color) {
   s.floats.push({ x, y: y - 14, t: 0, text: onlyArmor ? "+" + (arm === 1 ? "½" : arm / 2) + " armor" : label, color: onlyArmor ? "#ffd84a" : color });
 }
 const pSweepAt =d => d < 2.2 ? 0 : Math.min(0.2, 0.05 + 0.04 * (d - 2.2));
-const rowBaseAt = d => Math.max(190, 345 - 34 * d);       // 345 down to 190
-const pairGapAt = d => Math.max(106, 178 - 15 * d);       // 178 down to 106
+const rowBaseAt = d => Math.max(260, 390 - 28 * d);       // 390 down to 260
+const pairGapAt = d => Math.max(130, 188 - 12 * d);       // 188 down to 130
 
 function pickOrder(ti) {
   const a = TIERS[ti].pool.slice();
@@ -211,7 +211,7 @@ let build = BUILDS[0];
 function reset() {
   const order = pickOrder(0), B = BIOMES[order[0]];
   state = {
-    px: W / 2, py: H - 130, r: build.r,
+    px: W / 2, py: H - 90, r: build.r,
     speed: 190, boost: 1, bsp: 1, ts: 1, vx: 0, dist: 0, distScore: 0, coinScore: 0, score: 0, lockedScore: 0,
     obstacles: [], coins: [], trail: [], bursts: [], floats: [], haz: [], fx: { push: 0, speed: 1, reverse: false, grip: 1, slick: 0, blind: 0, dark: 0, tint: null }, hzNext: 900,
     hp: build.hearts * 2, maxHp: build.hearts * 2, armor: 0, inv: 0, hurt: 0,    // hp in half-hearts
@@ -245,7 +245,8 @@ function pickBuild(i) {
   const s = state, b = BUILDS[i];
   swapMode = false; menuSel = i; build = b;
   s.r = b.r; s.maxHp = b.hearts * 2; s.hp = Math.min(s.hp, s.maxHp);
-  s.cp.entryHp = s.hp; s.cp.restartHp = restartFor(s.hp);
+  if (s.cp.fell) { s.hp = Math.max(s.hp, minHp()); s.cp.restartHp = s.hp; }      // swapping after a fall must not halve your hearts a second time
+  else { s.cp.entryHp = s.hp; s.cp.restartHp = restartFor(s.hp); }
   mode = 'debrief';
 }
 const SWAP_BTN = { x: W / 2 - 120, y: H - 112, w: 240, h: 38 };
@@ -260,15 +261,15 @@ function advanceDebrief() {
   if (s.retryLair) { s.retryLair = false; s.cp = s.cpLair; dPage = 0; mode = 'play'; enterLair(true); return; }
   if (cp.tier >= TIERS.length || dPage >= cp.order.length) { dPage = 0; continueFromDebrief(); } else dPage++;
 }
-// One health potion per checkpoint (not the starting line, not the lair, where you enter at full hearts). It costs a slice of your score.
+// Health potions, as many as you like at a checkpoint (not the starting line, not the lair, where you enter at full hearts). It costs a slice of your score.
 const potionCost = () => { const s = state; return { disp: Math.floor((s.distScore + s.coinScore) * .07), norm: Math.floor(s.normScore * .07) }; };
 const potionUnits = () => 2 + 2 * state.cp.tier;      // half hearts: 2 hearts before tier 2, then a full heart more per tier (5 before tier 5)
 const potionUseful = () => state.hp < state.maxHp || (state.armor || 0) < MAX_ARMOR;
 const potionOffered = () => mode === 'debrief' && dPage === 0 && state.cp.tier >= 1 && state.cp.tier < TIERS.length;
 function buyPotion() {
   const s = state, cp = s.cp;
-  if (!potionOffered() || cp.potion || !potionUseful()) return;
-  const c = potionCost(); cp.potion = true;
+  if (!potionOffered() || !potionUseful()) return;
+  const c = potionCost(); cp.potion = (cp.potion || 0) + 1;
   const n = potionUnits(), heal = Math.min(n, s.maxHp - s.hp), arm = Math.min(n - heal, MAX_ARMOR - (s.armor || 0));   // what does not fit as hearts becomes armor
   s.coinScore -= c.disp; s.normScore -= c.norm; s.hp += heal; s.armor = (s.armor || 0) + arm;
   cp.coinScore = s.coinScore; cp.normScore = s.normScore; cp.entryHp = s.hp;
@@ -329,7 +330,7 @@ cv.addEventListener('mousedown', e => {
     return;
   }
   if (mode === 'victory') { mode = 'menu'; return; }
-  if (state.over) { const [x, y] = canvasPos(e), d = DEATH_SWAP; if (x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h) mode = 'menu'; else respawn(); return; }
+  if (state.over) { const [x, y] = canvasPos(e), d = DEATH_SWAP; if (x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h && !state.lair) { respawn(); openSwap(); } else respawn(); return; }   // swap builds at the checkpoint, never a fresh run
   if (inBT()) { if (e.button === 0) fireShot(); return; }
   if (e.button === 0) mouseFwd = true;
   if (e.button === 2) mouseBack = true;
@@ -405,7 +406,6 @@ function spawnRow() {
   const dif = diffNow(), pDead = lair ? 0 : pDeadlyAt(dif), pHeavy = lair ? 0 : pHeavyAt(dif);
   if (tr < pDead) tier = 'deadly';
   else if (tr < pDead + pHeavy) tier = 'heavy';
-  else if (Math.random() < (B.small ?? 0.25)) tier = 'small';
 
   const rows = [];
   if (tier === 'small') {                              // 1-3 little blocks
@@ -427,10 +427,11 @@ function spawnRow() {
     } else if (kind === 'alt') {                       // alternating sides: weave left, right, left
       const w = 170 + Math.random() * 60; s.altSide ^= 1;
       rows.push(makeObstacle([rect(0, 0, w, 44)], s.altSide ? 0 : W - w));
-    } else if (kind === 'pair') {                      // slabs from both sides, one gap
-      const gap = pairGapAt(dif), gx = 20 + Math.random() * (W - 40 - gap), h = 50;
-      rows.push(makeObstacle([rect(0, 0, gx, h)], 0));
-      rows.push(makeObstacle([rect(0, 0, W - gx - gap, h)], gx + gap));
+    } else if (kind === 'pair') {                      // slabs from both sides and one in the middle: always two ways through
+      const gap = pairGapAt(dif), solid = W - 2 * gap, left = solid * (.2 + Math.random() * .2), mid = solid * (.3 + Math.random() * .2), right = solid - left - mid, h = 50;
+      rows.push(makeObstacle([rect(0, 0, left, h)], 0));
+      rows.push(makeObstacle([rect(0, 0, mid, h)], left + gap));
+      rows.push(makeObstacle([rect(0, 0, right, h)], W - right));
     } else {                                           // pillar in the middle
       const w = 60 + Math.random() * 80, h = 80 + Math.random() * 60;
       rows.push(makeObstacle([rect(0, 0, w, h)], 90 + Math.random() * (W - 180 - w)));
@@ -535,7 +536,7 @@ function blinkObstacle(tier, dif) {
 }
 function specialObstacle(tier, dif) {
   const r = Math.random();
-  return r < .3 ? shapeObstacle(tier) : r < .55 ? blinkObstacle(tier, dif) : r < .78 ? gateObstacle(tier, dif) : spinnerObstacle(tier, dif);
+  return r < .6 ? shapeObstacle(tier) : spinnerObstacle(tier, dif);   // no gate blocks (one way through) and no blinking blocks (near invisible)
 }
 function updateBeh(o, dt, s) {
   const b = o.beh; if (!b) return; b.age = (b.age || 0) + dt; const a = b.age + b.ph;
@@ -571,11 +572,16 @@ function setBiome(B) {
   }
   s.biome = B; showBanner(B.name, B.skill + '  ·  ' + 'Tier ' + (s.tier + 1)); }
 
+function biomeHeal() {                                   // one heart back at the start of every new biome
+  const s = state; if (s.hp >= s.maxHp) return;
+  s.hp = Math.min(s.maxHp, s.hp + 2); s.floats.push({ x: s.px, y: s.py - 40, t: 0, text: '+1 heart', color: '#7dffa0' });
+}
+
 function advanceSegment() {
   const s = state;
   s.bi++;
   if (s.bi >= s.order.length) { reachCheckpoint(); return; }
-  s.segEnd += SEG_LEN[s.tier]; setBiome(BIOMES[s.order[s.bi]]);
+  s.segEnd += SEG_LEN[s.tier]; setBiome(BIOMES[s.order[s.bi]]); biomeHeal();
 }
 
 // Reached the end of a tier: save a checkpoint, show the debrief for everything coming next.
@@ -597,7 +603,7 @@ function continueFromDebrief() {
   s.nextOrder = cp.tier + 1 < TIERS.length ? pickOrder(cp.tier + 1) : null; warmFloors(s.nextOrder || ['lair']);   // decide the next tier now so its floors can be built in the background
   if (cp.tier >= TIERS.length) { enterLair(false); return; }
   s.order = cp.order.slice(); s.bi = 0; s.segEnd = s.dist + SEG_LEN[cp.tier];
-  clearField(); setBiome(BIOMES[s.order[0]]);
+  clearField(); setBiome(BIOMES[s.order[0]]); if (cp.tier > 0) biomeHeal();
 }
 
 function enterLair(retry) {
@@ -643,6 +649,7 @@ function respawn() {                                   // from the death screen:
   s.tier = cp.tier; s.order = cp.order.slice(); s.bi = 0; s.segEnd = s.dist + SEG_LEN[cp.tier]; s.wind = false;
   clearField(); warmFloors(cp.order);
   const at = s.cause && s.cause.hz ? cp.order.indexOf(s.cause.biome) : -1;     // if a hazard got you, open that biome's briefing
+  cp.fell = true;
   mode = 'debrief'; dCp = cp; dPage = at >= 0 ? at + 1 : 0;
 }
 
@@ -806,7 +813,7 @@ function update(rdt) {
   s.boost += (target - s.boost) * Math.min(1, dt * 6);   // ease into faster/slower
   s.bsp += ((s.biome.speed || 1) - s.bsp) * Math.min(1, dt * 1.5);
   // base speed climbs quickly at first, then keeps creeping up (no hard cap). The lair runs at a steady pace.
-  s.speed = (L ? 280 : (190 + 150 * (1 - Math.exp(-s.dist / 6000)) + 290 * (1 - Math.exp(-s.dist / 160000))) * s.bsp) * s.boost * build.speed * fx.speed;
+  s.speed = (L ? 280 : (180 + 110 * (1 - Math.exp(-s.dist / 6000)) + 120 * (1 - Math.exp(-s.dist / 160000))) * s.bsp) * s.boost * build.speed * fx.speed;
   const dy = s.speed * dt;
   s.dist += dy;
   if (!L) { s.distScore += dy / 10 * levelMult(s.dist) * build.score; s.normScore += dy / 10 * levelMult(s.dist) * rankMult(); }   // normScore is the score the rank is read from
@@ -885,10 +892,10 @@ function update(rdt) {
 
   s.inv = Math.max(0, s.inv - rdt); s.hurt = Math.max(0, s.hurt - rdt);
   for (const o of s.obstacles) {
-    if (o.spent || !hitsObstacle(o, s.px, s.py, s.r * 0.8)) continue;
+    if (o.spent || !hitsObstacle(o, s.px, s.py, s.r * 0.8 - 3)) continue;   // a little inside the drawn block: the art has rounded edges
     if (o.tier === 'deadly') s.hp = 0;                 // instant kill, ignores recovery time
     else if (s.inv <= 0) { takeHit(o.beh || o.vx ? Math.ceil(DMG[o.tier] / 2) : DMG[o.tier]);   // moving blocks are harder to dodge, so they hurt half as much
-      s.inv = build.inv; if (L) L.meter = Math.max(0, L.meter + METER.hit); }
+      s.inv = build.inv + HIT_GRACE; if (L) L.meter = Math.max(0, L.meter + METER.hit); }
     else continue;                                     // still recovering from the last hit: pass through
     s.cause = { blk: o.tier, biome: s.biome.id }; o.spent = true; s.hurt = 0.35;
     s.bursts.push({ x: s.px, y: s.py, t: 0, big: true });
@@ -1924,12 +1931,13 @@ ATK.fan = { name: 'Fireball fan', dur: 0.9, quick: true, breath: true,
     for (let i = 0; i < w.n; i++) { const a = base + (i - (w.n - 1) / 2) * w.sp; lairFire(m.x, m.y, Math.cos(a) * v, Math.sin(a) * v, 13); } } };
 
 ATK.wall = { name: 'Fire wall', sub: 'find the gap', dur: 1.0, breath: true,
-  init(w, s, L) { const ph = phaseOf(L); w.gw = [0, 170, 158, 146, 136][ph]; w.gap = clamp(s.px - w.gw / 2 + (Math.random() - .5) * 260, 12, W - 12 - w.gw); },
-  tell(w, s) { const k = w.t / w.dur;
-    dangerBox(0, 282, w.gap, 28, k); dangerBox(w.gap + w.gw, 282, W - w.gap - w.gw, 28, k);
-    safeBox(w.gap, 278, w.gw, 36, k);
-    ctx.fillStyle = 'rgba(190,255,210,.95)'; ctx.font = '800 22px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 4; for (let i = 0; i < 3; i++) { const yy = 340 + i * 90 + (k * 70) % 30; ctx.strokeText('↓', w.gap + w.gw / 2, yy); ctx.fillText('↓', w.gap + w.gw / 2, yy); } },
-  fire(w, s, L) { const v = 168 + 10 * lairStage(L); for (let i = 0; i < 15; i++) { const x = 16 + 32 * i; if (x < w.gap - 4 || x > w.gap + w.gw + 4) lairFire(x, 296, 0, v, 15); } } };
+  init(w, s, L) { const ph = phaseOf(L); w.gw = [0, 150, 138, 126, 116][ph]; w.gaps = [12, W / 2 + 6].map(x => x + Math.random() * (W / 2 - 18 - w.gw)); },   // one gap in each half
+  tell(w, s) { const k = w.t / w.dur, [a, b] = w.gaps;
+    dangerBox(0, 282, a, 28, k); dangerBox(a + w.gw, 282, b - a - w.gw, 28, k); dangerBox(b + w.gw, 282, W - b - w.gw, 28, k);
+    ctx.lineWidth = 4;
+    for (const g of w.gaps) { safeBox(g, 278, w.gw, 36, k); ctx.fillStyle = 'rgba(190,255,210,.95)'; ctx.font = '800 22px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 4;
+      for (let i = 0; i < 3; i++) { const yy = 340 + i * 90 + (k * 70) % 30; ctx.strokeText('↓', g + w.gw / 2, yy); ctx.fillText('↓', g + w.gw / 2, yy); } } },
+  fire(w, s, L) { const v = 168 + 10 * lairStage(L); for (let i = 0; i < 15; i++) { const x = 16 + 32 * i; if (w.gaps.every(g => x < g - 4 || x > g + w.gw + 4)) lairFire(x, 296, 0, v, 15); } } };
 
 ATK.black = { name: 'BLACK FIRE', sub: 'instant death. leave the red column', dur: 1.3, breath: true, quick: true, cdAdd: 0.5,
   init(w, s) { w.tx = s.px; },
@@ -2594,14 +2602,14 @@ function damagePlayer(units, ox, oy) {                   // units are half heart
   if (units === Infinity || (s.inv <= 0 && !s.over)) s.cause = s.curHaz ? { hz: s.curHaz, biome: s.biome.id } : { text: 'a hazard', biome: s.biome.id };
   if (units === Infinity) { s.hp = 0; s.hurt = .4; s.bursts.push({ x: s.px, y: s.py, t: 0, big: true }); return true; }
   if (s.inv > 0 || s.over) return false;
-  takeHit(Math.min(units, 2)); s.inv = build.inv;       // hazards never take more than one heart at once
+  takeHit(Math.min(units, 2)); s.inv = build.inv + HIT_GRACE;       // hazards never take more than one heart at once
   s.hurt = .35; s.bursts.push({ x: s.px, y: s.py, t: 0, big: true });
   return true;
 }
 const hitCircle = (x, y, r) => Math.hypot(x - state.px, y - state.py) < r + state.r * .8;
 function hitRect(x, y, w, h) { const s = state, nx = clamp(s.px, x, x + w), ny = clamp(s.py, y, y + h); return Math.hypot(s.px - nx, s.py - ny) < s.r * .8; }
 const HAZ_FADE = .8;   // seconds an old biome's hazards take to fade out
-const hazGap = dif => Math.max(720, 2300 - 200 * dif);   // ground distance between hazard spawns
+const hazGap = dif => Math.max(1500, 3000 - 250 * dif);   // ground distance between hazard spawns
 function updateHazards(dt, dy) {
   const s = state, B = s.biome;
   if (s.lair) { s.haz = []; return; }
@@ -2641,7 +2649,7 @@ function drawFx() {                                      // screen-wide effects 
 // per-biome hazard lists
 const HAZ_OF = { forest: ['limb', 'hornets'], orchard: ['sprinklers', 'crows'], meadow: ['gust', 'mower'], beach: ['surge', 'crabs'], mountains: ['rockslide', 'pinch'],
   desert: ['quicksand', 'sandstorm', 'mirage'], swamp: ['spores', 'gator'], city: ['traffic', 'redlight'], jungle: ['vines', 'darts', 'monkey'], ocean: ['swell', 'whale', 'jellies'],
-  arctic: ['icecrack', 'snowball'], ruins: ['spikes', 'plates', 'portals'], storm: ['lightning', 'tornado'], cave: ['bats', 'shockwave'], factory: ['conveyor', 'press', 'steam'],
+  arctic: ['icecrack', 'snowball'], ruins: ['spikes', 'plates', 'portals'], storm: ['lightning', 'tornado'], cave: ['bats', 'shockwave'], factory: ['conveyor', 'steam'],
   abyss: ['angler', 'tentacle'], moon: ['quake', 'flare'], space: ['comet', 'well', 'ribbons'], grid: ['laser', 'glitch', 'echo'], ashlands: ['meteor', 'mines'] };
 for (const k in HAZ_OF) BIOMES[k].haz = HAZ_OF[k];
 
@@ -2888,11 +2896,12 @@ function crowSprite(f) {
     g.fillStyle = '#e8e8f0'; g.beginPath(); g.arc(13, -2.2, .9, 0, TAU); g.fill(); g.beginPath(); g.arc(13, 2.2, .9, 0, TAU); g.fill();
   });
 }
+const crowGap = (h, i) => (i >= h.gi && i < h.gi + h.gn) || (i >= h.gj && i < h.gj + h.gn);
 HZ.crows = {
   label: 'Crow Flock', tip: 'Shadows show where the crows swoop down in a drifting line; slip through the gap.',
   w: 1.1, max: 2, minDif: .2, gap: 1.05,
   spawn(s, dif) {
-    const sp = 52, n = Math.ceil((W + 90) / sp), dir = Math.random() < .5 ? -1 : 1, mk = (y) => addHaz('crows', { x: 0, y, n, sp, gi: 1 + Math.floor(Math.random() * (n - 5)), gn: dif > 2.5 ? 2 : 3, vx: dir * (62 + 24 * dif), dir, x0: Math.random() * n * sp, alt: 90, margin: 120 });
+    const sp = 52, n = Math.ceil((W + 90) / sp), dir = Math.random() < .5 ? -1 : 1, mk = (y) => addHaz('crows', { x: 0, y, n, sp, gi: 1 + Math.floor(Math.random() * 2), gj: 6 + Math.floor(Math.random() * 2), gn: dif > 2.5 ? 2 : 3, vx: dir * (62 + 24 * dif), dir, x0: Math.random() * n * sp, alt: 90, margin: 120 });
     mk(-80); if (dif > 3.2) mk(-420);
   },
   cx(h, i) { return hzaMod(h.x0 + i * h.sp + h.vx * h.age, h.n * h.sp) - 45; },
@@ -2900,23 +2909,23 @@ HZ.crows = {
   update(h, s, dt) {
     h.alt = 95 * (1 - ss(.15, 1.15, h.age));
     if (h.alt > 4 || h.y < -20) return;
-    for (let i = 0; i < h.n; i++) { if (i >= h.gi && i < h.gi + h.gn) continue; if (hitCircle(HZ.crows.cx(h, i), HZ.crows.cy(h, i), 13)) { damagePlayer(h.vx > 200 || Math.abs(h.vx) > 140 ? 2 : 1); break; } }
+    for (let i = 0; i < h.n; i++) { if (crowGap(h, i)) continue; if (hitCircle(HZ.crows.cx(h, i), HZ.crows.cy(h, i), 13)) { damagePlayer(h.vx > 200 || Math.abs(h.vx) > 140 ? 2 : 1); break; } }
   },
   drawUnder(h, t) {
     const lo = 1 - h.alt / 95;
     if (h.alt > 4) { // dive lane + gap marker
       ctx.fillStyle = `rgba(255,90,40,${.07 + .1 * lo})`; ctx.fillRect(0, h.y - 20, W, 40);
       ctx.strokeStyle = `rgba(255,120,50,${.3 + .4 * lo})`; ctx.lineWidth = 1.5; ctx.setLineDash([12, 8]); ctx.lineDashOffset = -t * 40; ctx.beginPath(); ctx.moveTo(0, h.y - 20); ctx.lineTo(W, h.y - 20); ctx.moveTo(0, h.y + 20); ctx.lineTo(W, h.y + 20); ctx.stroke(); ctx.setLineDash([]);
-      const gx = HZ.crows.cx(h, h.gi) + (h.gn - 1) * h.sp / 2; ctx.strokeStyle = `rgba(150,255,170,${.35 + .4 * lo})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(gx - 28, h.y - 10); ctx.lineTo(gx, h.y + 8); ctx.lineTo(gx + 28, h.y - 10); ctx.stroke();
+      for (const g0 of [h.gi, h.gj]) { const gx = HZ.crows.cx(h, g0) + (h.gn - 1) * h.sp / 2; ctx.strokeStyle = `rgba(150,255,170,${.35 + .4 * lo})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(gx - 28, h.y - 10); ctx.lineTo(gx, h.y + 8); ctx.lineTo(gx + 28, h.y - 10); ctx.stroke(); }
     }
     ctx.fillStyle = `rgba(0,0,0,${.1 + .26 * lo})`;
-    for (let i = 0; i < h.n; i++) { if (i >= h.gi && i < h.gi + h.gn) continue; const x = HZ.crows.cx(h, i); if (x < -40 || x > W + 40) continue; const sc = 1 + h.alt * .003; ell(x + 5 + h.alt * .22, HZ.crows.cy(h, i) + 7, 22 * sc, 10 * sc); ctx.fill(); }
+    for (let i = 0; i < h.n; i++) { if (crowGap(h, i)) continue; const x = HZ.crows.cx(h, i); if (x < -40 || x > W + 40) continue; const sc = 1 + h.alt * .003; ell(x + 5 + h.alt * .22, HZ.crows.cy(h, i) + 7, 22 * sc, 10 * sc); ctx.fill(); }
   },
   drawOver(h, t) {
     const lo = 1 - h.alt / 95;
     ctx.globalAlpha = .5 + .5 * lo;
     for (let i = 0; i < h.n; i++) {
-      if (i >= h.gi && i < h.gi + h.gn) continue;
+      if (crowGap(h, i)) continue;
       const x = HZ.crows.cx(h, i); if (x < -40 || x > W + 40) continue;
       const f = Math.floor(t * 11 + i * 1.7) % 6, sc = (1 + h.alt * .0045) * 1.3;
       ctx.save(); ctx.translate(x, HZ.crows.cy(h, i) - h.alt); ctx.scale(h.dir * sc, sc); ctx.drawImage(crowSprite(f), -36, -28); ctx.restore();
@@ -4829,7 +4838,7 @@ HZ.bats = {
     mkRow(-130, dir); if (dif > 3) mkRow(-440, -dir);
   },
   update(h, s, dt, dy) {
-    for (let i = 0; i < h.n; i++) { const p = batsPos(h, i, h.age); if (p[0] > -20 && p[0] < W + 20 && hitCircle(p[0], p[1], 15)) damagePlayer(h.dmg, p[0], p[1]); }
+    for (let i = 0; i < h.n; i++) { const p = batsPos(h, i, h.age); if (p[0] > -20 && p[0] < W + 20 && Math.hypot((s.px - p[0]) / (13 + s.r * .6), (s.py - p[1]) / (10 + s.r * .6)) < 1) damagePlayer(h.dmg, p[0], p[1]); }   // the body and inner wings
   },
   drawUnder(h, t) {
     ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 16; ctx.lineCap = 'round'; ctx.beginPath();
@@ -6006,7 +6015,7 @@ function draw() {
       if (what) { ctx.fillStyle = '#ffb27a'; ctx.fillText('What got you: ' + what, W / 2, H / 2 + 50); ctx.fillStyle = '#fff'; }
     }
     ctx.fillText(boss ? 'Click or press Space for the briefing' : 'Click or press Space to review the briefing', W / 2, H / 2 + 86);
-    { const d = DEATH_SWAP; ctx.beginPath(); ctx.roundRect(d.x, d.y, d.w, d.h, 10); ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fill(); ctx.strokeStyle = build.glow; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.fillText('Change build', W / 2, d.y + 24); }
+    if (!s.lair) { const d = DEATH_SWAP; ctx.beginPath(); ctx.roundRect(d.x, d.y, d.w, d.h, 10); ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fill(); ctx.strokeStyle = build.glow; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.fillText('Change build', W / 2, d.y + 24); }
   } else if (mode === 'play' && s.t < 3 && !L && s.tier === 0 && s.dist < 3500) {
     ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.textAlign = 'center'; ctx.font = '17px system-ui, sans-serif';
     ctx.fillText('Mouse, A/D or ← → to steer', W / 2, H - 86);
@@ -6237,11 +6246,11 @@ function drawDebrief() {
     ]) y = wrapText(line, W / 2, y, W - 100, 22) + 12;
   }
   if (potionOffered()) {
-    const b = POTION_BTN, c = potionCost(), can = !cp.potion && potionUseful();
+    const b = POTION_BTN, c = potionCost(), can = potionUseful();
     ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 10); ctx.fillStyle = can ? 'rgba(255,90,120,.16)' : 'rgba(255,255,255,.04)'; ctx.fill();
     ctx.strokeStyle = can ? '#ff5a78' : 'rgba(255,255,255,.2)'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.fillStyle = can ? '#fff' : 'rgba(255,255,255,.4)'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(cp.potion ? 'Potion bought' : !potionUseful() ? 'Potion (hearts and armor are full)' : 'Buy potion (P):  +' + potionUnits() / 2 + ' hearts' + (s.hp + potionUnits() > s.maxHp ? ' / armor' : '') + '  ·  -' + c.disp + ' pts', W / 2, b.y + 24);
+    ctx.fillText(!potionUseful() ? 'Potion (hearts and armor are full)' : 'Buy potion (P):  +' + potionUnits() / 2 + ' hearts' + (s.hp + potionUnits() > s.maxHp ? ' / armor' : '') + '  ·  -' + c.disp + ' pts', W / 2, b.y + 24);
   }
   if (!lair) {                                            // change build at any checkpoint before the lair
     const b = SWAP_BTN; ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 10);
