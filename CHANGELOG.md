@@ -5,7 +5,7 @@ What's new in Forward, newest first.
 ## 19 December 2026
 
 ### Added
-- You get 1 heart back at the start of every new biome.
+- You get half a heart back at the start of every new biome.
 - You can now buy as many potions at a checkpoint as you can pay for.
 - A pale outline around jungle obstacles, so they're easier to see.
 - A written how-to-play guide for screen readers and link previews.
@@ -13,11 +13,11 @@ What's new in Forward, newest first.
 ### Changed
 - Later tiers are a bit faster than before.
 - **The ending is within reach:** the run is much shorter, difficulty climbs more gently and the dragon's charge fills faster.
-- **Much less damage:** plain blocks and hazards take half a heart, red blocks 1 heart, black blocks 2 hearts (no more instant kills from blocks).
+- **Damage:** plain blocks 1 heart, red 2, black 3 (no instant kills from blocks). Hazards at most 1.
 - Every plain block now has a bright outline.
 - Rank cut-offs lowered to match the shorter run.
-- **The whole game is easier:** blocks and hazards come less often, gaps are wider, top speed is lower, there are fewer red and black blocks, and you're protected longer after a hit.
-- **Healing pluses are four times as common**, and silver ones run away more slowly.
+- **Difficulty rebalanced** after the easy version: harder again, a little short of where it started.
+- **Healing pluses are twice as common**, and silver ones run away more slowly.
 - **More than one way through:** wall-to-wall rows, crow flocks and the dragon's fire wall now have two gaps.
 - **More time to react:** your ship sits lower on screen and top speed rises less.
 - Removed gate blocks and piston presses (only one way through), blinking blocks (hard to see) and the tiny blocks.

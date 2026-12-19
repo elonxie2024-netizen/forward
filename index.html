@@ -107,11 +107,11 @@ let mode = 'menu', menuSel = 0;      // 'menu' build select | 'play' | 'debrief'
 // ================= tuning =================
 const SEG_LEN = [8000, 9000, 10000, 11000, 12000];   // distance per biome, grows each tier
 const GOLD_RATE = 0.01;                    // 1% of diamonds are gold (worth more points)
-const HEAL_RATE = 0.02;                    // green half-heart pluses and silver pluses: 2% per diamond slot each
+const HEAL_RATE = 0.01;                    // green half-heart pluses and silver pluses: 1% per diamond slot each
 const SILVER_SPEED = 0.7;                  // silver plus runs forward at this fraction of your speed (when first seen)
 const LONG_CHAIN_RATE = 0.05;              // default chance a chain is a rare extra-long one
 const SECOND_WIND_IMMUNITY = 2.5;
-const HIT_GRACE = 0.5;                     // extra seconds of protection after any hit, on top of the build's own
+const HIT_GRACE = 0.15;                     // extra seconds of protection after any hit, on top of the build's own
 // boss
 const DRAGON_HITS = 5;                     // full-meter hits to win (one per phase; the last one lands during the enrage)
 const BT_TIME = 3, BT_SLOW = 0.1;          // bullet time: real seconds to aim, and the world's speed during it
@@ -161,10 +161,10 @@ const TIER_HAZARDS = ['Normal blocks', 'Heavy red blocks appear', 'Black deadly 
 function diffNow() {
   const s = state; if (s.lair) return TIERS.length;
   const len = SEG_LEN[Math.min(s.tier, TIERS.length - 1)], within = clamp(1 - (s.segEnd - s.dist) / len, 0, 1);
-  return .7 * Math.min(TIERS.length, s.tier + (s.bi + within) / s.order.length);   // eased ramp: the last tier should be as playable as the first
+  return .92 * Math.min(TIERS.length, s.tier + (s.bi + within) / s.order.length);   // eased ramp: the last tier should be as playable as the first
 }
-const pHeavyAt = d => d < 0.4 ? 0 : Math.min(0.2, 0.03 * d + 0.004 * d * d);
-const pDeadlyAt = d => d < 1.3 ? 0 : Math.min(0.04, 0.012 * (d - 1.3));
+const pHeavyAt = d => d < 0.4 ? 0 : Math.min(0.3, 0.041 * d + 0.007 * d * d);
+const pDeadlyAt = d => d < 1.3 ? 0 : Math.min(0.08, 0.014 * (d - 1.3));
 const pSpecialAt = d => Math.min(.24, .07 + .035 * d);
 // Armor: golden half-hearts earned by healing when already full. They soak hits first and are lost at the next checkpoint.
 const MAX_ARMOR = 4;
@@ -176,8 +176,8 @@ function healBy(units, x, y, label, color) {
   s.floats.push({ x, y: y - 14, t: 0, text: onlyArmor ? "+" + (arm === 1 ? "½" : arm / 2) + " armor" : label, color: onlyArmor ? "#ffd84a" : color });
 }
 const pSweepAt =d => d < 2.2 ? 0 : Math.min(0.2, 0.05 + 0.04 * (d - 2.2));
-const rowBaseAt = d => Math.max(260, 390 - 28 * d);       // 390 down to 260
-const pairGapAt = d => Math.max(130, 188 - 12 * d);       // 188 down to 130
+const rowBaseAt = d => Math.max(208, 356 - 32 * d);       // 356 down to 208
+const pairGapAt = d => Math.max(112, 180 - 14 * d);       // 180 down to 112
 
 function pickOrder(ti) {
   const a = TIERS[ti].pool.slice();
@@ -347,7 +347,7 @@ addEventListener('blur', () => { mouseFwd = mouseBack = false; });
 
 // ================= obstacles =================
 // Static solid blocks: a list of rects relative to the obstacle's (x, y) top-left. tier sets damage (half-hearts) and look.
-const DMG = { small: 1, normal: 1, heavy: 2, deadly: 4 };
+const DMG = { small: 1, normal: 2, heavy: 4, deadly: 6 };
 const PIECES = [            // cells as [col,row]
   [[0,0]],                                      // single block
   [[0,0],[1,0],[0,1],[1,1]],                    // square
@@ -382,7 +382,7 @@ function pickWeighted(mix) {
 function passable(list, fresh) {
   const s = state, solid = list.filter(o => !o.beh && !o.vx), mine = fresh.filter(o => !o.beh && !o.vx);
   if (!mine.length) return true;
-  const C = 6, N = Math.floor((W - 24) / C) + 1, STEP = 10, pad = 20;
+  const C = 6, N = Math.floor((W - 24) / C) + 1, STEP = 10, pad = 16;
   const k = clamp(300 * (s.biome.steer || 1) / Math.max(200, s.speed || 0), .4, 1.5), move = Math.max(1, Math.round(k * STEP / C));
   const y0 = Math.max(...mine.map(o => o.y + o.h)) + 450, y1 = Math.min(...mine.map(o => o.y)) - 60;
   let reach = null;
@@ -402,7 +402,7 @@ function passable(list, fresh) {
   }
   return true;
 }
-const tooClose = (a, b) => (a.beh || a.vx || b.beh || b.vx) && a.y - 130 < b.y + b.h && b.y - 130 < a.y + a.h;   // moving blocks need room of their own
+const tooClose = (a, b) => (a.beh || a.vx || b.beh || b.vx) && a.y - 100 < b.y + b.h && b.y - 100 < a.y + a.h;   // moving blocks need room of their own
 function spawnRow() {
   const s = state, B = s.biome, ti = Math.min(s.tier, 3), lair = !!s.lair;
   let tier = 'normal'; const tr = Math.random();
@@ -575,9 +575,9 @@ function setBiome(B) {
   }
   s.biome = B; showBanner(B.name, B.skill + '  ·  ' + 'Tier ' + (s.tier + 1)); }
 
-function biomeHeal() {                                   // one heart back at the start of every new biome
+function biomeHeal() {                                   // half a heart back at the start of every new biome
   const s = state; if (s.hp >= s.maxHp) return;
-  s.hp = Math.min(s.maxHp, s.hp + 2); s.floats.push({ x: s.px, y: s.py - 40, t: 0, text: '+1 heart', color: '#7dffa0' });
+  s.hp = Math.min(s.maxHp, s.hp + 1); s.floats.push({ x: s.px, y: s.py - 40, t: 0, text: '+½ heart', color: '#7dffa0' });
 }
 
 function advanceSegment() {
@@ -816,7 +816,7 @@ function update(rdt) {
   s.boost += (target - s.boost) * Math.min(1, dt * 6);   // ease into faster/slower
   s.bsp += ((s.biome.speed || 1) - s.bsp) * Math.min(1, dt * 1.5);
   // base speed climbs quickly at first, then keeps creeping up (no hard cap). The lair runs at a steady pace.
-  s.speed = (L ? 280 : (180 + 110 * (1 - Math.exp(-s.dist / 6000)) + 210 * (1 - Math.exp(-s.dist / 160000))) * s.bsp) * s.boost * build.speed * fx.speed;
+  s.speed = (L ? 280 : (190 + 140 * (1 - Math.exp(-s.dist / 6000)) + 260 * (1 - Math.exp(-s.dist / 160000))) * s.bsp) * s.boost * build.speed * fx.speed;
   const dy = s.speed * dt;
   s.dist += dy;
   if (!L) { s.distScore += dy / 10 * levelMult(s.dist) * build.score; s.normScore += dy / 10 * levelMult(s.dist) * rankMult(); }   // normScore is the score the rank is read from
@@ -855,7 +855,7 @@ function update(rdt) {
     spawnRow();
     if (s.clusterLeft > 0) { s.clusterLeft--; s.nextSpawn = 130; }
     else s.nextSpawn = (s.lair ? 330 : rowBaseAt(diffNow())) * (s.biome.gap || 1) + Math.random() * 120;
-    if (s.haz.length && !s.lair) s.nextSpawn *= 1.6;   // thinner blocks while a hazard is around
+    if (s.haz.length && !s.lair) s.nextSpawn *= 1.25;   // thinner blocks while a hazard is around
     if (s.retry) { s.retry = false; s.nextSpawn = 70; }
   }
   for (const o of s.obstacles) {
@@ -896,7 +896,7 @@ function update(rdt) {
 
   s.inv = Math.max(0, s.inv - rdt); s.hurt = Math.max(0, s.hurt - rdt);
   for (const o of s.obstacles) {
-    if (o.spent || !hitsObstacle(o, s.px, s.py, s.r * 0.8 - 3)) continue;   // a little inside the drawn block: the art has rounded edges
+    if (o.spent || !hitsObstacle(o, s.px, s.py, s.r * 0.8 - 1)) continue;   // a little inside the drawn block: the art has rounded edges
     if (s.inv <= 0) { takeHit(o.beh || o.vx ? Math.ceil(DMG[o.tier] / 2) : DMG[o.tier]);   // moving blocks are harder to dodge, so they hurt half as much
       s.inv = build.inv + HIT_GRACE; if (L) L.meter = Math.max(0, L.meter + METER.hit); }
     else continue;                                     // still recovering from the last hit: pass through
@@ -2608,15 +2608,15 @@ function damagePlayer(units, ox, oy) {                   // units are half heart
   if (units === Infinity || (s.inv <= 0 && !s.over)) s.cause = s.curHaz ? { hz: s.curHaz, biome: s.biome.id } : { text: 'a hazard', biome: s.biome.id };
   if (units === Infinity) { s.hp = 0; s.hurt = .4; s.bursts.push({ x: s.px, y: s.py, t: 0, big: true }); return true; }
   if (s.inv > 0 || s.over) return false;
-  takeHit(Math.min(units, 1)); s.inv = build.inv + HIT_GRACE;       // a hazard takes half a heart
+  takeHit(Math.min(units, 2)); s.inv = build.inv + HIT_GRACE;       // hazards never take more than one heart at once
   s.hurt = .35; s.bursts.push({ x: s.px, y: s.py, t: 0, big: true });
   return true;
 }
 const hitCircle = (x, y, r) => Math.hypot(x - state.px, y - state.py) < r + state.r * .8;
 function hitRect(x, y, w, h) { const s = state, nx = clamp(s.px, x, x + w), ny = clamp(s.py, y, y + h); return Math.hypot(s.px - nx, s.py - ny) < s.r * .8; }
-const HAZ_CLEAR = 480;   // ground distance with no new blocks after a hazard starts
+const HAZ_CLEAR = 380;   // ground distance with no new blocks after a hazard starts
 const HAZ_FADE = .8;   // seconds an old biome's hazards take to fade out
-const hazGap = dif => Math.max(1500, 3000 - 250 * dif);   // ground distance between hazard spawns
+const hazGap = dif => Math.max(900, 2450 - 210 * dif);   // ground distance between hazard spawns
 function updateHazards(dt, dy) {
   const s = state, B = s.biome;
   if (s.lair) { s.haz = []; return; }
