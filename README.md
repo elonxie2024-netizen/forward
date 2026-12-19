@@ -2,34 +2,39 @@
 
 ### PLAY HERE: https://elonxie2024-netizen.github.io/forward
 
-## About
-A top-down scrolling runner in a single HTML file. Your ship always moves up the screen. Dodge, collect, survive five tiers of biomes, then face the volcano dragon.
+Or download `index.html` and open it in your browser. There's nothing to install.
 
-**Or locally:** download `index.html` and open it in a browser. No install, no build, no dependencies.
+## About
+
+Forward is a top-down runner. Your ship never stops moving up the screen: dodge what's in the way, collect what you can, survive five tiers of biomes, then face the volcano dragon.
 
 ## Controls
 
-| Input | Action |
-|---|---|
-| Mouse left/right, or arrow keys / A and D | Steer |
-| Left click | Go faster |
-| Right click | Go slower |
-| Esc | Pause |
+| Action | Mouse | Keyboard |
+|---|---|---|
+| Steer | Move left or right | ← → or A / D |
+| Go faster | Hold left click | Hold ↑ or W |
+| Go slower | Hold right click | Hold ↓ or S |
+| Pause | | Esc or P |
 
-Going faster earns more points; slowing down earns less.
+Going faster earns more points; going slower earns less.
 
-## How it plays
+## How a run works
 
-- **Pick a build** at the start of a run. Each one trades off steering, health and scoring.
-- **Hearts** are your health (in half-hearts). Obstacles cost half a heart, a heart, two hearts, or are instant kills.
-- **Diamonds** are worth points, and chaining them multiplies the bonus.
-- **Green and silver pluses** heal you. They actively run away from you.
-- **Five tiers, three biomes each**, then the dragon. Every biome has its own look, obstacles and 2-3 unique hazards.
-- **Checkpoints** sit between tiers. Each one shows a briefing with live previews of the hazards ahead, and you can buy a potion with your points.
-- **Dying** sends you back to the last checkpoint's briefing, with a second wind to get you going.
-- **The volcano dragon** is the final boss. Fill the bullet-time meter, then aim to hit it. How you do decides your rank, from D up to S.
+1. **Pick a build.** Each one trades off steering, health and scoring.
+2. **Get through five tiers.** Each tier has three biomes, and every biome has its own look, obstacles and hazards.
+3. **Rest at checkpoints.** Between tiers, a briefing shows live previews of the hazards ahead, and you can spend points on a potion.
+4. **Beat the volcano dragon.** Fill the bullet-time meter, then aim your shot. Your rank runs from D up to S.
+
+If you die, you go back to the last checkpoint's briefing and get a second wind.
+
+## Pickups and damage
+
+- **Hearts** are your health. Obstacles can cost half a heart, one heart or two, and some are instant kills.
+- **Diamonds** are worth points. Chain them together for a bonus.
+- **Green and silver pluses** heal you, but they run away from you.
 
 ## Notes
 
-- Best scores are saved in your browser (local storage), per build.
+- Your best score for each build is saved in your browser.
 - Made with Claude Code.
