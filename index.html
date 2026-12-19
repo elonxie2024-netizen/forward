@@ -262,7 +262,7 @@ function advanceDebrief() {
 }
 // One health potion per checkpoint (not the starting line, not the lair, where you enter at full hearts). It costs a slice of your score.
 const potionCost = () => { const s = state; return { disp: Math.floor((s.distScore + s.coinScore) * .07), norm: Math.floor(s.normScore * .07) }; };
-const potionUnits = () => 3 + state.cp.tier;          // half hearts: 2 hearts before tier 2, then +half a heart per tier (3.5 before tier 5)
+const potionUnits = () => 2 + 2 * state.cp.tier;      // half hearts: 2 hearts before tier 2, then a full heart more per tier (5 before tier 5)
 const potionUseful = () => state.hp < state.maxHp || (state.armor || 0) < MAX_ARMOR;
 const potionOffered = () => mode === 'debrief' && dPage === 0 && state.cp.tier >= 1 && state.cp.tier < TIERS.length;
 function buyPotion() {
