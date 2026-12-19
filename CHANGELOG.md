@@ -11,6 +11,10 @@ What's new in Forward, newest first.
 - A written how-to-play guide for screen readers and link previews.
 
 ### Changed
+- **The ending is within reach:** the run is much shorter, difficulty climbs more gently and the dragon's charge fills faster.
+- **Much less damage:** plain blocks and hazards take half a heart, red blocks 1 heart, black blocks 2 hearts (no more instant kills from blocks).
+- Every plain block now has a bright outline.
+- Rank cut-offs lowered to match the shorter run.
 - **The whole game is easier:** blocks and hazards come less often, gaps are wider, top speed is lower, there are fewer red and black blocks, and you're protected longer after a hit.
 - **Healing pluses are four times as common**, and silver ones run away more slowly.
 - **More than one way through:** wall-to-wall rows, crow flocks and the dragon's fire wall now have two gaps.
@@ -19,7 +23,7 @@ What's new in Forward, newest first.
 - **Ranks now reward risky builds.** Half of a build's score multiplier counts towards your rank: Glass Cannon gets 1.3x, Ghost gets 0.925x.
 - **Falling now costs points.** Each return to a checkpoint or dragon retry takes 3% off your final score, up to 30%. Your free second wind doesn't count.
 - **The potion grows as you go:** 2 hearts before tier 2, then 3, 4 and 5 before tier 5. Anything over your maximum becomes armor, up to 2 hearts.
-- **Harder to dodge means less damage.** Moving, blinking and spinning blocks hurt half as much, and no hazard takes more than 1 heart at once.
+- Moving and spinning blocks hurt less than still ones of the same colour.
 - **Shock crystal:** rings are now broken into many small sparks with room between them.
 - **Storm** has fewer blocks.
 - The ground blends slightly faster between biomes.

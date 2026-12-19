@@ -30,7 +30,7 @@ If you die, you go back to the last checkpoint's briefing and get a second wind.
 
 ## Pickups and damage
 
-- **Hearts** are your health. Obstacles can cost half a heart, one heart or two, and some are instant kills.
+- **Hearts** are your health. Blocks and hazards cost between half a heart and two hearts.
 - **Diamonds** are worth points. Chain them together for a bonus.
 - **Green and silver pluses** heal you, but they run away from you.
 
