@@ -74,6 +74,7 @@
 <li>Warp gates: Linked rune gates throw you across the floor, so know where you will land.</li>
 <li>Tracking lightning: A ring follows you, then locks. Be out of it when the bolt lands.</li>
 <li>Tornado: It drags you sideways; a glowing chunk marks the line it is about to fling.</li>
+<li>Drip puddles: Falling drops mark small puddles. Crossing one makes you a little faster for a moment.</li>
 <li>Bat swarm: A rippling line of bats sweeps across; read the wave and slip through a gap.</li>
 <li>Conveyor belts: Belts shove you sideways, each the opposite way; the saws at the ends bite.</li>
 <li>Steam vents: Vents burst in a rolling sequence; watch the rings fill and run with the wave.</li>
@@ -2653,7 +2654,7 @@ function drawFx() {                                      // screen-wide effects 
 // per-biome hazard lists
 const HAZ_OF = { forest: ['limb', 'hornets'], orchard: ['sprinklers', 'crows'], meadow: ['gust', 'mower'], beach: ['surge', 'crabs'], mountains: ['rockslide', 'pinch'],
   desert: ['quicksand', 'sandstorm', 'mirage'], swamp: ['spores', 'gator'], city: ['traffic', 'redlight'], jungle: ['vines', 'darts', 'monkey'], ocean: ['swell', 'whale', 'jellies'],
-  arctic: ['icecrack', 'snowball'], ruins: ['spikes', 'plates', 'portals'], storm: ['lightning', 'tornado'], cave: ['bats'], factory: ['conveyor', 'steam'],
+  arctic: ['icecrack', 'snowball'], ruins: ['spikes', 'plates', 'portals'], storm: ['lightning', 'tornado'], cave: ['bats', 'puddle'], factory: ['conveyor', 'steam'],
   abyss: ['angler', 'tentacle'], moon: ['quake', 'flare'], space: ['comet', 'well', 'ribbons'], grid: ['laser', 'glitch', 'echo'], ashlands: ['meteor', 'mines'] };
 for (const k in HAZ_OF) BIOMES[k].haz = HAZ_OF[k];
 
@@ -4855,6 +4856,27 @@ HZ.bats = {
       const p = batsPos(h, i, h.age); if (p[0] < -30 || p[0] > W + 30) continue;
       const slope = h.A * .026 * Math.cos(p[0] * .026 - h.age * 3.1 + h.wph) * h.dir; batsDraw(p[0], p[1], h.dir, Math.atan(slope) * .6, t * 15 + i * 1.9);
     }
+  },
+};
+
+// ================= CAVE: drip puddles =================
+// Small pools, marked by drops falling from the ceiling. Crossing one gives a short, slight burst of speed. Never hurts.
+const PUDDLE_RX = 26, PUDDLE_RY = 17, PUDDLE_T = .6, PUDDLE_BOOST = 1.15;
+HZ.puddle = {
+  label: 'Drip puddles', tip: 'Falling drops mark small puddles. Crossing one makes you a little faster for a moment.', w: 1, max: 2, minDif: 0, gap: .7,
+  spawn(s, dif) { addHaz('puddle', { x: 60 + Math.random() * (W - 120), y: -90, boost: 0, used: false, margin: 340 }); },
+  update(h, s, dt) {
+    if (!h.used && Math.hypot((s.px - h.x) / (PUDDLE_RX + s.r * .4), (s.py - h.y) / (PUDDLE_RY + s.r * .4)) < 1) { h.used = true; h.boost = PUDDLE_T; }
+    if (h.boost > 0) { h.boost -= dt; s.fx.speed = Math.max(s.fx.speed, PUDDLE_BOOST); }
+  },
+  drawUnder(h, t) {
+    ctx.fillStyle = 'rgba(90,200,255,.55)'; ell(h.x, h.y, PUDDLE_RX, PUDDLE_RY); ctx.fill();
+    ctx.strokeStyle = 'rgba(210,245,255,.95)'; ctx.lineWidth = 2; ctx.stroke();
+    const k = (h.age * 1.8) % 1; ctx.strokeStyle = `rgba(230,250,255,${.8 * (1 - k)})`; ctx.lineWidth = 1.5; ell(h.x, h.y, PUDDLE_RX * k, PUDDLE_RY * k); ctx.stroke();   // ripple where the drop lands
+  },
+  drawOver(h, t) {
+    const k = (h.age * 1.8 + .35) % 1, y = h.y - 110 * (1 - k * k);                                   // the falling drop
+    ctx.fillStyle = 'rgba(200,240,255,.95)'; ell(h.x, y, 2.6, 5.5); ctx.fill();
   },
 };
 
