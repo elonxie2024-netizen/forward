@@ -1,19 +1,17 @@
 # Changelog
 
-Newest first. Changes made before the game went on GitHub aren't listed.
+What's new in Forward, newest first.
 
-## 2026-12-19
+## 19 December 2026
 
-### Balance
-- Ranks now count half of a build's score multiplier: Glass Cannon counts 1.3x, Ghost 0.925x, the others 1x.
-- Every fall (back to a checkpoint, or a dragon retry) takes 3% off the final score, up to 30%. The free second wind doesn't count.
+### Added
+- A pale outline around jungle obstacles, so they're easier to see.
+- A written how-to-play guide for screen readers and link previews.
 
-### Website
-- Added a description and a plain-text guide to the page, for link previews, screen readers and tools that don't run scripts.
-- Added the README.
+### Changed
+- **Ranks now reward risky builds.** Half of a build's score multiplier counts towards your rank: Glass Cannon gets 1.3x, Ghost gets 0.925x.
+- **Falling now costs points.** Each return to a checkpoint or dragon retry takes 3% off your final score, up to 30%. Your free second wind doesn't count.
+- The ground changes more smoothly between biomes.
 
-### First version on GitHub
-Already included at this point:
-- Jungle obstacles have a pale outline so they stand out from the floor.
-- An old biome's hazards fade out and are harmless as soon as you enter the next one.
-- The floor change between biomes takes 1.2 seconds.
+### Patched
+- Hazards no longer follow you into the next biome. They fade out and can't hurt you.
