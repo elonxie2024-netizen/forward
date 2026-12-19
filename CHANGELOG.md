@@ -11,7 +11,12 @@ What's new in Forward, newest first.
 ### Changed
 - **Ranks now reward risky builds.** Half of a build's score multiplier counts towards your rank: Glass Cannon gets 1.3x, Ghost gets 0.925x.
 - **Falling now costs points.** Each return to a checkpoint or dragon retry takes 3% off your final score, up to 30%. Your free second wind doesn't count.
+- **The potion grows as you go:** 2 hearts before tier 2, up to 3.5 before tier 5.
+- **Harder to dodge means less damage.** Moving, blinking and spinning blocks hurt half as much, and no hazard takes more than 1 heart at once.
+- **Shock crystal:** rings are now broken into many small sparks with room between them.
+- **Storm** has fewer blocks.
 - The ground blends slightly faster between biomes.
 
 ### Patched
+- Fewer impossible sections: blocks can no longer wall off the whole path, and moving blocks get room around them.
 - Hazards no longer follow you into the next biome. They fade out and can't hurt you.
