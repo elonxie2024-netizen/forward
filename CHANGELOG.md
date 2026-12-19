@@ -24,11 +24,12 @@ What's new in Forward, newest first.
 - **Falling now costs points.** Each return to a checkpoint or dragon retry takes 3% off your final score, up to 30%. Your free second wind doesn't count.
 - **The potion grows as you go:** 2 hearts before tier 2, then 3, 4 and 5 before tier 5. Anything over your maximum becomes armor, up to 2 hearts.
 - Moving and spinning blocks hurt less than still ones of the same colour.
-- **Shock crystal:** rings are now broken into many small sparks with room between them.
+- Removed shock crystals.
 - **Storm** has fewer blocks.
 - The ground blends slightly faster between biomes.
 
 ### Patched
+- Hazards no longer land on top of blocks or plug the only gap, and gaps are roomier.
 - Changing build after dying no longer restarts the whole run.
 - Fairer hitboxes on blocks and bats.
 - Fewer impossible sections: blocks can no longer wall off the whole path, and moving blocks get room around them.

@@ -75,7 +75,6 @@
 <li>Tracking lightning: A ring follows you, then locks. Be out of it when the bolt lands.</li>
 <li>Tornado: It drags you sideways; a glowing chunk marks the line it is about to fling.</li>
 <li>Bat swarm: A rippling line of bats sweeps across; read the wave and slip through a gap.</li>
-<li>Shock crystal: The crystal charges, then rings of sparks roll out; slip between the sparks.</li>
 <li>Conveyor belts: Belts shove you sideways, each the opposite way; the saws at the ends bite.</li>
 <li>Steam vents: Vents burst in a rolling sequence; watch the rings fill and run with the wave.</li>
 <li>Anglerfish: The pale lure is bait. Get close and the jaws lunge, so veer away when its eyes flare.</li>
@@ -379,7 +378,7 @@ function pickWeighted(mix) {
 function passable(list, fresh) {
   const s = state, solid = list.filter(o => !o.beh && !o.vx), mine = fresh.filter(o => !o.beh && !o.vx);
   if (!mine.length) return true;
-  const C = 6, N = Math.floor((W - 24) / C) + 1, STEP = 10, pad = 13;
+  const C = 6, N = Math.floor((W - 24) / C) + 1, STEP = 10, pad = 20;
   const k = clamp(300 * (s.biome.steer || 1) / Math.max(200, s.speed || 0), .4, 1.5), move = Math.max(1, Math.round(k * STEP / C));
   const y0 = Math.max(...mine.map(o => o.y + o.h)) + 450, y1 = Math.min(...mine.map(o => o.y)) - 60;
   let reach = null;
@@ -399,7 +398,7 @@ function passable(list, fresh) {
   }
   return true;
 }
-const tooClose = (a, b) => (a.beh || a.vx || b.beh || b.vx) && a.y - 70 < b.y + b.h && b.y - 70 < a.y + a.h;   // moving blocks need room of their own
+const tooClose = (a, b) => (a.beh || a.vx || b.beh || b.vx) && a.y - 130 < b.y + b.h && b.y - 130 < a.y + a.h;   // moving blocks need room of their own
 function spawnRow() {
   const s = state, B = s.biome, ti = Math.min(s.tier, 3), lair = !!s.lair;
   let tier = 'normal'; const tr = Math.random();
@@ -852,6 +851,7 @@ function update(rdt) {
     spawnRow();
     if (s.clusterLeft > 0) { s.clusterLeft--; s.nextSpawn = 130; }
     else s.nextSpawn = (s.lair ? 330 : rowBaseAt(diffNow())) * (s.biome.gap || 1) + Math.random() * 120;
+    if (s.haz.length && !s.lair) s.nextSpawn *= 1.6;   // thinner blocks while a hazard is around
     if (s.retry) { s.retry = false; s.nextSpawn = 70; }
   }
   for (const o of s.obstacles) {
@@ -2610,6 +2610,7 @@ function damagePlayer(units, ox, oy) {                   // units are half heart
 }
 const hitCircle = (x, y, r) => Math.hypot(x - state.px, y - state.py) < r + state.r * .8;
 function hitRect(x, y, w, h) { const s = state, nx = clamp(s.px, x, x + w), ny = clamp(s.py, y, y + h); return Math.hypot(s.px - nx, s.py - ny) < s.r * .8; }
+const HAZ_CLEAR = 480;   // ground distance with no new blocks after a hazard starts
 const HAZ_FADE = .8;   // seconds an old biome's hazards take to fade out
 const hazGap = dif => Math.max(1500, 3000 - 250 * dif);   // ground distance between hazard spawns
 function updateHazards(dt, dy) {
@@ -2617,12 +2618,13 @@ function updateHazards(dt, dy) {
   if (s.lair) { s.haz = []; return; }
   if (B.haz && B.haz.length) {
     s.hzNext -= dy;
+    if (s.hzNext <= 0 && s.obstacles.some(o => o.y < 140)) s.hzNext = 40;      // a row has only just appeared: wait, so the two never share a gap
     if (s.hzNext <= 0) {
       const dif = diffNow(), pool = B.haz.filter(n => HZ[n] && (HZ[n].minDif || 0) <= dif && s.haz.filter(h => h.type === n).length < (HZ[n].max || 2));
       if (pool.length) {
         let tot = 0; for (const n of pool) tot += HZ[n].w || 1;
         let r = Math.random() * tot, name = pool[0]; for (const n of pool) { r -= HZ[n].w || 1; if (r <= 0) { name = n; break; } }
-        HZ[name].spawn(s, dif); s.hzNext = hazGap(dif) * (HZ[name].gap || 1) * (.75 + Math.random() * .5);
+        HZ[name].spawn(s, dif); s.nextSpawn = Math.max(s.nextSpawn, HAZ_CLEAR); s.hzNext = hazGap(dif) * (HZ[name].gap || 1) * (.75 + Math.random() * .5);
       } else s.hzNext = 200;
     }
   }
@@ -2651,7 +2653,7 @@ function drawFx() {                                      // screen-wide effects 
 // per-biome hazard lists
 const HAZ_OF = { forest: ['limb', 'hornets'], orchard: ['sprinklers', 'crows'], meadow: ['gust', 'mower'], beach: ['surge', 'crabs'], mountains: ['rockslide', 'pinch'],
   desert: ['quicksand', 'sandstorm', 'mirage'], swamp: ['spores', 'gator'], city: ['traffic', 'redlight'], jungle: ['vines', 'darts', 'monkey'], ocean: ['swell', 'whale', 'jellies'],
-  arctic: ['icecrack', 'snowball'], ruins: ['spikes', 'plates', 'portals'], storm: ['lightning', 'tornado'], cave: ['bats', 'shockwave'], factory: ['conveyor', 'steam'],
+  arctic: ['icecrack', 'snowball'], ruins: ['spikes', 'plates', 'portals'], storm: ['lightning', 'tornado'], cave: ['bats'], factory: ['conveyor', 'steam'],
   abyss: ['angler', 'tentacle'], moon: ['quake', 'flare'], space: ['comet', 'well', 'ribbons'], grid: ['laser', 'glitch', 'echo'], ashlands: ['meteor', 'mines'] };
 for (const k in HAZ_OF) BIOMES[k].haz = HAZ_OF[k];
 
