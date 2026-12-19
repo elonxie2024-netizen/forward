@@ -41,7 +41,7 @@
 <li>The Moon, Deep Space, The Grid, The Ashlands</li>
 </ol>
 <h2>Pickups, checkpoints and the boss</h2>
-<p>Hearts are health. Diamonds are points, and chaining them gives a bonus. Green and silver pluses heal you but run away. Checkpoints between tiers brief you on the hazards ahead and sell a potion. Dying returns you to the last checkpoint. Against the dragon, fill the bullet-time meter and aim your shot. Ranks run from D to S.</p>
+<p>Hearts are health. Diamonds are points, and chaining them gives a bonus. Green and silver pluses heal you but run away. Checkpoints between tiers brief you on the hazards ahead and sell a potion. Dying returns you to the last checkpoint. Against the dragon, collect diamonds to charge your shot, dodge the attacks marked on the ground, then aim at its heart-stone in bullet time. Three hits win, and a retry keeps the phase you reached. Ranks run from D to S.</p>
 <h2>Hazards</h2>
 <ul>
 <li>Falling Limbs: A growing shadow marks where a branch crashes down; leave the circle and the shock ring around it.</li>
@@ -113,10 +113,10 @@ const LONG_CHAIN_RATE = 0.05;              // default chance a chain is a rare e
 const SECOND_WIND_IMMUNITY = 2.5;
 const HIT_GRACE = 0.15;                     // extra seconds of protection after any hit, on top of the build's own
 // boss
-const DRAGON_HITS = 5;                     // full-meter hits to win (one per phase; the last one lands during the enrage)
+const BOSS_HITS = 3;                       // successful shots to win, one per phase
 const BT_TIME = 3, BT_SLOW = 0.1;          // bullet time: real seconds to aim, and the world's speed during it
-const R_HIT = 70, R_PERFECT = 26;          // weak-spot hit zone / perfect zone (px). The stone also drifts while you aim
-const METER = { blue: 0.018, gold: 0.06, chain: 0.055, hit: -0.12, heavy: -0.2, miss: 0.45 };   // small gains, real penalties: roughly 45 to 60 seconds of decent play per charge
+const R_HIT = 60, R_PERFECT = 22;          // weak-spot hit zone / perfect zone (px). The stone also drifts while you aim
+const METER = { blue: 0.029, gold: 0.09, chain: 0.065, hit: -0.08, heavy: -0.15, miss: 0.5 };   // about 18 seconds of decent play per charge; a miss costs half
 const PENALTY_PER_RETRY = 0.03, PENALTY_CAP = 0.30;   // every fall (back to a checkpoint, or a boss retry) costs % of the final score, capped
 const rankMult = () => (1 + build.score) / 2;          // ranks count half of a build's multiplier: risk is rewarded without deciding the rank by itself
 // rank thresholds on the rank score (half the build multiplier, see rankMult). Provisional: tune once real runs exist.
@@ -146,7 +146,7 @@ const BIOMES = {
   abyss:     { name: 'The Abyss', skill: 'Danger in the dark',       sky: [[220,70,5],[225,70,9]],    amb: { kind: 'bubble', color: '#6fe9ff' }, mix: { piece: .4, pair: .2, cluster: .2, pillar: .2 }, gap: .8, speed: .92, steer: .9, dark: .5 },
   grid:      { name: 'The Grid',  skill: 'Pure precision',           sky: [[250,60,8],[260,60,12]],   amb: { kind: 'dot',    color: '#ff5fd2' }, mix: { pair: .25, alt: .25, piece: .25, cluster: .15, pillar: .1 }, gap: .72, speed: 1.15, sweep: .2 },
   ashlands:  { name: 'The Ashlands', skill: 'Scorched ground',       sky: [[10,15,10],[12,20,14]],    amb: { kind: 'ember',  color: '#ff8a3a' }, mix: { cluster: .3, pillar: .3, pair: .2, piece: .2 }, gap: .75, speed: 1.1 },
-  lair:      { name: 'The Volcano', skill: 'Fill the meter, aim true', sky: [[8,45,8],[10,55,13]],  blk: [10,30,20],  skin: 'lava',  amb: { kind: 'ember',  color: '#ff7a2a' }, mix: { piece: .5, pillar: .5 }, gap: 1.7, chain: .95, small: .3 },
+  lair:      { name: 'The Volcano', skill: 'Fill the meter, aim true', sky: [[8,45,8],[10,55,13]],  amb: { kind: 'ember',  color: '#ff7a2a' } },
 };
 for (const k in BIOMES) BIOMES[k].id = k;
 const TIERS = [
@@ -159,7 +159,7 @@ const TIERS = [
 const TIER_HAZARDS = ['Normal blocks', 'Heavy red blocks appear', 'Black deadly blocks, sliding blocks', 'Dense fields, faster, in the dark', 'Everything, relentless'];
 // Difficulty is continuous: 0 at the start, 5 at the end of tier 5. It climbs inside every biome, not just between tiers.
 function diffNow() {
-  const s = state; if (s.lair) return TIERS.length;
+  const s = state;
   const len = SEG_LEN[Math.min(s.tier, TIERS.length - 1)], within = clamp(1 - (s.segEnd - s.dist) / len, 0, 1);
   return .92 * Math.min(TIERS.length, s.tier + (s.bi + within) / s.order.length);   // eased ramp: the last tier should be as playable as the first
 }
@@ -231,7 +231,8 @@ function reset() {
 reset();
 
 function showBanner(text, sub) { state.banner = { text, sub, t: 0 }; }
-function clearField() { const s = state; s.obstacles = []; s.coins = []; s.haz = []; s.hzNext = 700; s.nextSpawn = 60; s.clusterLeft = 0; if (s.lair) { s.lair.fire = []; s.lair.warn = []; s.lair.eff = []; s.lair.queue = []; } }// Every run opens at an honorary checkpoint: pick a build, read the debrief for tier 1, then go.
+function clearField() { const s = state; s.obstacles = []; s.coins = []; s.haz = []; s.hzNext = 700; s.nextSpawn = 60; s.clusterLeft = 0; if (s.lair) { s.lair.atk = null; s.lair.bt = null; } }
+// Every run opens at an honorary checkpoint: pick a build, read the debrief for tier 1, then go.
 
 // --- menu geometry ---
 const cardRect = i => ({ x: 20, y: 96 + i * 112, w: W - 40, h: 104 });
@@ -261,7 +262,7 @@ const POTION_BTN = { x: W / 2 - 170, y: H - 160, w: 340, h: 38 };
 let dPage = 0, dCp = null;
 function advanceDebrief() {
   const s = state, cp = s.cp;
-  if (s.retryLair) { s.retryLair = false; s.cp = s.cpLair; dPage = 0; mode = 'play'; enterLair(true); return; }
+  if (s.retryLair) { s.retryLair = false; dPage = 0; mode = 'play'; enterLair(true); return; }
   if (cp.tier >= TIERS.length || dPage >= cp.order.length) { dPage = 0; continueFromDebrief(); } else dPage++;
 }
 // Health potions, as many as you like at a checkpoint (not the starting line, not the lair, where you enter at full hearts). It costs a slice of your score.
@@ -404,9 +405,9 @@ function passable(list, fresh) {
 }
 const tooClose = (a, b) => (a.beh || a.vx || b.beh || b.vx) && a.y - 100 < b.y + b.h && b.y - 100 < a.y + a.h;   // moving blocks need room of their own
 function spawnRow() {
-  const s = state, B = s.biome, ti = Math.min(s.tier, 3), lair = !!s.lair;
+  const s = state, B = s.biome, ti = Math.min(s.tier, 3);
   let tier = 'normal'; const tr = Math.random();
-  const dif = diffNow(), pDead = lair ? 0 : pDeadlyAt(dif), pHeavy = lair ? 0 : pHeavyAt(dif);
+  const dif = diffNow(), pDead = pDeadlyAt(dif), pHeavy = pHeavyAt(dif);
   if (tr < pDead) tier = 'deadly';
   else if (tr < pDead + pHeavy) tier = 'heavy';
 
@@ -440,18 +441,17 @@ function spawnRow() {
       rows.push(makeObstacle([rect(0, 0, w, h)], 90 + Math.random() * (W - 180 - w)));
     }
   }
-  if (!lair && rows.length === 1 && (tier === 'normal' || tier === 'heavy') && Math.random() < pSpecialAt(dif)) rows[0] = specialObstacle(tier, dif);   // shaped, blinking, gated or spinning
-  if (!lair && rows.length === 1 && !rows[0].beh && (tier === 'normal' || tier === 'heavy') && Math.random() < (B.sweep || 0) + pSweepAt(dif)) {   // some blocks slide from side to side
+  if (rows.length === 1 && (tier === 'normal' || tier === 'heavy') && Math.random() < pSpecialAt(dif)) rows[0] = specialObstacle(tier, dif);   // shaped, blinking, gated or spinning
+  if (rows.length === 1 && !rows[0].beh && (tier === 'normal' || tier === 'heavy') && Math.random() < (B.sweep || 0) + pSweepAt(dif)) {   // some blocks slide from side to side
     const o = rows[0], lo = Math.min(...o.rects.map(r => r.x)), hi = Math.max(...o.rects.map(r => r.x + r.w));
     if (hi - lo < 300) { o.vx = (Math.random() < .5 ? -1 : 1) * (55 + 22 * dif + Math.random() * 30); o.x = clamp(o.x, 6 - lo, W - 6 - hi); }
   }
-  if (!lair && dif > 2.8 && rows.length === 1 && rows[0].rects.length <= 4 && Math.random() < 0.17 * (dif - 2.8)) {   // deep in the run, rows come doubled up
+  if (dif > 2.8 && rows.length === 1 && rows[0].rects.length <= 4 && Math.random() < 0.17 * (dif - 2.8)) {   // deep in the run, rows come doubled up
     const extra = pieceObstacle('normal'); extra.y = -extra.h - 150; rows.push(extra);
   }
-  if (!lair) {                                          // never leave a section with no way through
-    if (rows.length > 1 && !passable([...s.obstacles, ...rows], rows) && rows[1].y < -rows[1].h - 100) rows.length = 1;
-    if (rows.some(n => s.obstacles.some(o => tooClose(n, o))) || !passable([...s.obstacles, ...rows], rows)) { s.retry = true; s.dropped = (s.dropped || 0) + 1; return; }      // no hole: another row is tried almost at once
-  }
+  // never leave a section with no way through
+  if (rows.length > 1 && !passable([...s.obstacles, ...rows], rows) && rows[1].y < -rows[1].h - 100) rows.length = 1;
+  if (rows.some(n => s.obstacles.some(o => tooClose(n, o))) || !passable([...s.obstacles, ...rows], rows)) { s.retry = true; s.dropped = (s.dropped || 0) + 1; return; }      // no hole: another row is tried almost at once
   s.obstacles.push(...rows);
 
   // a new block can land on diamonds from an earlier chain; drop those so nothing is ever unreachable
@@ -609,21 +609,7 @@ function continueFromDebrief() {
   clearField(); setBiome(BIOMES[s.order[0]]); if (cp.tier > 0) biomeHeal();
 }
 
-function enterLair(retry) {
-  const s = state;
-  if (!retry) { s.lockedScore = Math.floor(s.distScore) + s.coinScore; s.lockedNorm = Math.floor(s.normScore); }   // score is locked from here on
-  s.lair = { dragonHp: 1, meter: 0, bt: null, fire: [], warn: [], shotT: 3.4, dx: W / 2, flash: 0, n: 0,
-    eff: [], queue: [], T: 0, swayPh: 0, ox: 0, oy: 0, bx: 0, by: 0, sc: 1, jaw: 0, wingK: 0, shake: 0, recoil: 0, hits: 0,
-    roar: { t: 0, dur: 2.2 }, heavyUntil: 0, blackT: 8, lastKind: '', callout: null, diving: false };
-  Object.assign(BIOMES.lair, { gap: 1.1, chain: .95, long: .22, mix: { piece: .6, pillar: .4 } });   // the course keeps coming, denser than before
-  if (s.biome !== BIOMES.lair) { s.prev = s.biome; s.fade = 0; }
-  s.biome = BIOMES.lair; s.hp = s.maxHp; s.armor = 0; s.inv = 2; s.over = false; s.ts = 1; s.speed = 280;
-  s.cp = { tier: 'lair', restartHp: s.maxHp };
-  clearField();
-  showBanner('The Volcano', retry ? 'Retry ' + s.bossRetries + ' · score -' + Math.round(penalty() * 100) + '%' : 'Build the charge. Survive. Then strike.');
-}
-
-// ====================== the attacks ======================
+// ====================== falling, retrying, ranking ======================
 function penalty() { return Math.min(PENALTY_CAP, PENALTY_PER_RETRY * falls()); }
 function falls() { return (state.falls || 0) + state.bossRetries; }
 function finalScore() { return Math.round(state.lockedScore * (1 - penalty())); }
@@ -645,7 +631,7 @@ function respawn() {                                   // from the death screen:
   const s = state, cp = s.cp;
   s.over = false; s.inv = 2; s.px = W / 2; s.vx = 0; s.trail = []; s.floats = [];
   if (s.lair) {                                        // the lair briefing again before the retry
-    s.cpLair = cp; s.retryLair = true; s.cp = { tier: TIERS.length, entryHp: s.maxHp, restartHp: s.maxHp };
+    s.retryLair = true; s.cp = { tier: TIERS.length, entryHp: s.maxHp, restartHp: s.maxHp };
     mode = 'debrief'; dCp = s.cp; dPage = 0; return;
   }
   s.dist = cp.dist; s.distScore = cp.distScore; s.coinScore = cp.coinScore; s.normScore = cp.normScore || 0; s.hp = cp.restartHp; s.armor = 0;
@@ -656,119 +642,138 @@ function respawn() {                                   // from the death screen:
   mode = 'debrief'; dCp = cp; dPage = at >= 0 ? at + 1 : 0;
 }
 
-// ================= boss: dragon =================
-const phaseOf = L => L.dragonHp > 0.9 ? 1 : L.dragonHp > 0.7 ? 2 : L.dragonHp > 0.5 ? 3 : 4;
-const MOUTH_Y = 300;
+// ================= boss: the volcano dragon =================
+// Three phases, one per successful shot. One attack at a time, each marked on the ground for at least a second before it can hurt.
+const phaseOf = L => Math.min(BOSS_HITS, L.hits + 1);
+const HEART_Y = 200, MOUTH_Y = 318;
+const BOSS_GAP = [1.7, 1.3, 0.9];                        // breathing room between attacks, by phase
+const BOSS_CHAIN = [2.1, 2.0, 1.9];                      // seconds between diamond chains
+const POOL_R = 48, BLACK_HALF = 65, SWEEP = 270;
+const ATTACKS = {                                        // tell = warning (by phase), act = seconds it can hurt, dmg in half-hearts: the harder to dodge, the less it hurts
+  spread: { tell: [1.3, 1.15, 1.05], act: 0.75, dmg: 1, name: 'FIREBALLS', sub: 'stand in a gap' },
+  pools:  { tell: [1.4, 1.25, 1.1],  act: 0.6,  dmg: 2, name: 'LAVA POOLS', sub: 'step off the rings' },
+  breath: { tell: [1.4, 1.25, 1.1],  act: 1.3,  dmg: 2, name: 'FLAME SWEEP', sub: 'go to the safe side' },
+  black:  { tell: [1.9, 1.75, 1.6],  act: 0.6,  dmg: 4, name: 'BLACK FIRE', sub: 'leave the dark column' },
+};
+const lairMouth = L => ({ x: L.dx + L.bx, y: MOUTH_Y + L.by });
+function weakPos(L) { return { x: L.dx + L.bx, y: HEART_Y + Math.sin(L.clock * 1.8) * 5 + L.by - L.recoil * 18 }; }   // the heart-stone
 
-function attack() {                                      // pick the next attack or combo and queue it
-  const s = state, L = s.lair, ph = phaseOf(L), st = lairStage(L);
-  const heavyBusy = L.heavyUntil > L.T;
-  let list = null, ci = ph >= 2 && Math.random() < [0, 0, 0.25, 0.3, 0.35][ph];
-  if (ci) {
-    const pool = LAIR_COMBOS.filter(c => c[0] <= ph && !(heavyBusy && ATK[c[2][0][0]].heavy) && !c[2].some(k => k[0] === 'black' && L.blackT > L.T));
-    let tot = 0; for (const c of pool) tot += c[1];
-    let r = Math.random() * tot; for (const c of pool) { r -= c[1]; if (r <= 0) { list = c[2]; break; } }
-  }
-  if (!list) {
-    const cand = Object.keys(LAIR_POOL).filter(k => LAIR_POOL[k][ph - 1] > 0 && k !== L.lastKind && !(heavyBusy && ATK[k].heavy) && !(k === 'black' && L.blackT > L.T));
-    let tot = 0; for (const k of cand) tot += LAIR_POOL[k][ph - 1];
-    let r = Math.random() * tot, pick = cand[0]; for (const k of cand) { r -= LAIR_POOL[k][ph - 1]; if (r <= 0) { pick = k; break; } }
-    list = [[pick, 0]];
-  }
-  let add = 0, last = 0;
-  for (const [kind, delay] of list) {
-    L.queue.push({ kind, at: delay }); add += ATK[kind].cdAdd || 0; last = Math.max(last, delay);
-    if (kind === 'black') L.blackT = L.T + 16;
-  }
-  L.shotT = LAIR_CD[st] + last * 0.7 + add;
+function enterLair(retry) {
+  const s = state, hits = retry && s.lair ? s.lair.hits : 0;             // a retry keeps the damage already done
+  if (!retry) { s.lockedScore = Math.floor(s.distScore) + s.coinScore; s.lockedNorm = Math.floor(s.normScore); }   // score is locked from here on
+  s.lair = { hits, meter: 0, bt: null, atk: null, wait: 2.5, bag: [], n: 0, chainT: 0.3, clock: 0, sway: 0, dx: W / 2, bx: 0, by: 0, jaw: 0, recoil: 0, roar: null };
+  s.biome = BIOMES.lair; s.prev = null; s.fade = 1;
+  s.hp = s.maxHp; s.armor = 0; s.inv = 2; s.over = false; s.ts = 1; s.speed = 280;
+  s.cp = { tier: 'lair', restartHp: s.maxHp };
+  clearField();
+  showBanner('The Volcano', retry ? 'Phase ' + (hits + 1) + ' again  ·  score -' + Math.round(penalty() * 100) + '%' : 'Collect diamonds. Dodge. Then strike.');
 }
-function fireWarn(w) { const s = state, L = s.lair; ATK[w.kind].fire(w, s, L); }
+
+function bossChain() {                                   // diamonds charge the shot
+  const s = state, cx = 50 + Math.random() * (W - 100), wave = 40 * Math.random();
+  const chain = { total: 5, got: 0, earned: 0, earnedN: 0, broken: false, done: false };
+  for (let i = 0; i < chain.total; i++) {
+    const kind = Math.random() < 0.05 ? 'gold' : 'blue';
+    s.coins.push({ x: clamp(cx + Math.sin(i * 0.5) * wave, 24, W - 24), y: -30 - i * 38, r: kind === 'blue' ? 8 : 11, kind, got: false, missed: false, ph: i * 0.5, chain });
+  }
+}
+
+function bossAttack() {                                  // the three basic attacks in a shuffled round, black fire every fourth
+  const s = state, L = s.lair, p = phaseOf(L) - 1;
+  L.n++;
+  let type = 'black';
+  if (L.n % 4) {
+    if (!L.bag.length) L.bag = ['spread', 'pools', 'breath'].sort(() => Math.random() - 0.5);
+    type = L.bag.pop();
+  }
+  const a = { type, t: 0, tell: ATTACKS[type].tell[p], act: ATTACKS[type].act, hit: false };
+  if (type === 'spread') {                               // two wide gaps, one in each half; fireballs everywhere else
+    const g1 = 85 + Math.random() * 80, g2 = 315 + Math.random() * 80, xs = [];
+    for (let x = g1 - 75; x > 0; x -= 56) xs.push(x);
+    for (let x = g2 + 75; x < W; x += 56) xs.push(x);
+    const lo = g1 + 75, hi = g2 - 75, n = Math.ceil((hi - lo) / 56);
+    for (let i = 0; i <= n; i++) xs.push(n ? lo + (hi - lo) * i / n : lo);
+    a.gaps = [g1, g2]; a.xs = xs; a.from = lairMouth(L);
+  } else if (type === 'pools') {                         // one under you, the rest far enough apart to leave room between
+    const first = clamp(s.px, POOL_R, W - POOL_R), xs = [first];
+    for (let i = 0; i < 40 && xs.length < 3; i++) { const x = POOL_R + Math.random() * (W - 2 * POOL_R); if (xs.every(q => Math.abs(q - x) >= 165)) xs.push(x); }
+    if (xs.length < 2) xs.push(first < W / 2 ? first + 190 : first - 190);
+    a.xs = xs;
+  } else if (type === 'breath') a.dir = s.px < W / 2 ? 1 : -1;       // sweeps in from your side: the far side is safe
+  else a.x = clamp(s.px, BLACK_HALF, W - BLACK_HALF);
+  return a;
+}
+
+const sweepX = a => { const u = clamp((a.t - a.tell) / a.act, 0, 1), x = -30 + (SWEEP + 30) * u * u * (3 - 2 * u); return a.dir > 0 ? x : W - x; };
+function spreadAt(a, X) {                                // where the fireball aimed at X is now
+  const u = (a.t - a.tell) / a.act;
+  return { x: a.from.x + (X - a.from.x) * u, y: a.from.y + (state.py - a.from.y) * u };
+}
+
+function bossHurt(units) {
+  const s = state, L = s.lair;
+  if (s.inv > 0 || s.over || s.win) return false;
+  takeHit(units); s.inv = Math.max(build.inv, 1.2) + HIT_GRACE; s.hurt = 0.35;
+  L.meter = Math.max(0, L.meter + (units >= 4 ? METER.heavy : METER.hit));
+  s.bursts.push({ x: s.px, y: s.py, t: 0, big: true });
+  return true;
+}
+
+function stepAttack(a, dt) {
+  const s = state;
+  a.t += dt;
+  if (a.type === 'black' && a.t < a.tell * 0.35) a.x = clamp(s.px, BLACK_HALF, W - BLACK_HALF);   // follows you briefly, then stays put
+  if (a.hit || a.t < a.tell || a.t > a.tell + a.act) return;
+  const touch = a.type === 'spread' ? a.xs.some(X => { const f = spreadAt(a, X); return Math.hypot(f.x - s.px, f.y - s.py) < 14 + s.r * 0.8; })
+    : a.type === 'pools' ? a.xs.some(x => Math.abs(s.px - x) < POOL_R + s.r * 0.4)
+    : a.type === 'breath' ? Math.abs(s.px - sweepX(a)) < 26 + s.r * 0.4
+    : Math.abs(s.px - a.x) < BLACK_HALF + s.r * 0.4;
+  if (touch && bossHurt(ATTACKS[a.type].dmg)) a.hit = true;
+}
+
 function updateLair(dt, rdt) {
-  const s = state, L = s.lair, ph = phaseOf(L), st = lairStage(L);
-  L.T += dt; L.swayPh += dt * (0.5 + 0.1 * ph);
-  BIOMES.lair.gap = [0, 2.2, 2.1, 2.0, 1.9, 1.8][st];     // the block course thickens as the fight goes on
-  if (L.heavyUntil > L.T && s.nextSpawn < 160) s.nextSpawn = 160;   // ...but no fresh rows while a big set-piece attack is under way
-  L.dx = W / 2 + 125 * Math.sin(L.swayPh);
-  L.flash = Math.max(0, L.flash - rdt);
-  L.shake = Math.max(0, L.shake - rdt * 1.1);
+  const s = state, L = s.lair, p = phaseOf(L) - 1;
+  L.clock += rdt; L.sway += dt * (0.45 + 0.1 * p);
+  L.dx = W / 2 + 55 * Math.sin(L.sway);
   L.recoil = Math.max(0, L.recoil - rdt * 1.6);
-  if (L.callout) { L.callout.t += rdt; if (L.callout.t > 2.2) L.callout = null; }
+  const busy = L.roar || (L.atk && L.atk.type !== 'pools');
+  L.jaw += ((busy ? 1 : 0.1) - L.jaw) * Math.min(1, rdt * 7);
   if (L.bt) {
     L.bt.t += rdt;
-    const a = Math.min(1, L.bt.t * 3) * (12 + 7 * ph + (enragedOf(L) ? 9 : 0));    // the stone writhes while you aim
-    L.bx = a * Math.sin(L.bt.t * 2.6); L.by = a * 0.55 * Math.sin(L.bt.t * 1.8 + 1);
+    const amp = Math.min(1, L.bt.t * 3) * (10 + 7 * p);    // the stone writhes while you aim
+    L.bx = amp * Math.sin(L.bt.t * 2.6); L.by = amp * 0.55 * Math.sin(L.bt.t * 1.8 + 1);
     if (L.bt.t >= BT_TIME) fireShot();
-  } else {
-    const k = Math.min(1, rdt * 10); L.bx -= L.bx * k; L.by -= L.by * k;
-    if (L.meter >= 1 && !L.diving && !L.roar) startBT();
+    return;
   }
-  if (s.win) return;
-
-  // the roar: no attacks while it lasts
-  if (L.roar) { L.roar.t += dt; L.shake = Math.max(L.shake, L.roar.t < L.roar.dur * 0.8 ? 0.6 : 0); if (L.roar.t >= L.roar.dur) L.roar = null; }
-  if (!L.bt && !L.roar && !L.noPick) { L.shotT -= dt; if (L.shotT <= 0) attack(); }
-  L.diving = false;
-  for (const q of L.queue) q.at -= dt;
-  for (const q of L.queue.filter(q => q.at <= 0)) lairLaunch(q.kind, q.opts);
-  L.queue = L.queue.filter(q => q.at > 0);
-
-  for (const w of L.warn) { w.t += dt; const d = ATK[w.kind]; if (d.tick) d.tick(w, s, L, dt); }
-  for (const w of L.warn.filter(w => w.t >= w.dur)) fireWarn(w);
-  L.warn = L.warn.filter(w => w.t < w.dur);
-
-  for (const e of L.eff.slice()) { e.t += dt; const d = ATK[e.kind]; L.src = e.kind; if (d.upd) d.upd(e, s, L, dt); if (e.t >= e.dur) e.dead = true; }
-  L.eff = L.eff.filter(e => !e.dead);
-
-  if (!L.diving) {                                        // dive offsets settle back
-    const k = Math.min(1, dt * 5); L.ox -= L.ox * k; L.oy -= L.oy * k; L.sc += (1 - L.sc) * k;
-  }
-  const breathing = L.roar || L.warn.some(w => ATK[w.kind].breath) || L.eff.some(e => ATK[e.kind].breath);
-  L.jaw += ((breathing ? 1 : 0.08) - L.jaw) * Math.min(1, rdt * 7);
-  L.wingK += ((L.warn.some(w => ATK[w.kind].wings) || L.eff.some(e => ATK[e.kind].wings) ? 1 : 0) - L.wingK) * Math.min(1, rdt * 4);
-
-  L.src = 'fire';
-  for (const f of L.fire) {
-    f.age += dt;
-    if (f.kind === 'wisp') {                              // homes slowly, turns only so fast, burns out
-      const ta = Math.atan2(s.py - f.y, s.px - f.x), ca = Math.atan2(f.vy, f.vx);
-      let da = ta - ca; while (da > Math.PI) da -= TAU; while (da < -Math.PI) da += TAU;
-      const na = ca + clamp(da, -1.2 * dt, 1.2 * dt), sp = f.sp * (f.age < 0.7 ? f.age / 0.7 * 0.6 + 0.4 : 1);
-      f.vx = Math.cos(na) * sp; f.vy = Math.sin(na) * sp;
-      if (f.age > f.life) f.dead = true;
-    }
-    f.x += f.vx * dt; f.y += f.vy * dt;
-    const rr = f.kind === 'wisp' ? f.r * clamp((f.life - f.age) / 1.4, 0.35, 1) : f.r;
-    if (!f.dead && Math.hypot(f.x - s.px, f.y - s.py) < rr + s.r * 0.8) {
-      if (f.kind === 'black') { s.hp = 0; f.dead = true; s.hurt = 0.4; s.bursts.push({ x: s.px, y: s.py, t: 0, big: true }); }
-      else if (lairHurt(2)) f.dead = true;
-    }
-  }
-  L.fire = L.fire.filter(f => !f.dead && f.y < H + 40 && f.y > -300 && f.x > -60 && f.x < W + 60);
+  const k = Math.min(1, rdt * 10); L.bx -= L.bx * k; L.by -= L.by * k;
+  L.chainT -= dt;
+  if (L.chainT <= 0) { bossChain(); L.chainT = BOSS_CHAIN[p]; }
+  if (L.roar) { L.roar.t += rdt; if (L.roar.t >= L.roar.dur) L.roar = null; return; }
+  if (L.atk) {
+    stepAttack(L.atk, dt);
+    if (L.atk.t >= L.atk.tell + L.atk.act + 0.2) { L.atk = null; L.wait = BOSS_GAP[p]; }
+  } else if (L.meter >= 1 && s.hp > 0) startBT();          // a full charge waits for the attack in progress to finish
+  else { L.wait -= dt; if (L.wait <= 0) L.atk = bossAttack(); }
 }
 function startBT() {
-  const s = state, L = s.lair;
-  L.bt = { t: 0 };
+  const s = state;
+  s.lair.bt = { t: 0 };
   s.floats.push({ x: W / 2, y: H / 2, t: 0, text: 'BULLET TIME', color: '#9ff' });
 }
 function fireShot() {
   const s = state, L = s.lair; if (!L || !L.bt) return;
   const wp = weakPos(L), d = Math.hypot(aimX - wp.x, aimY - wp.y);
   L.bt = null;
-  if (d <= R_HIT) {
-    const perfect = d <= R_PERFECT, before = lairStage(L);
-    L.dragonHp -= (1 / DRAGON_HITS) * (perfect ? 1.25 : 1);
-    L.meter = 0; L.flash = 0.5; L.recoil = 1; L.hits++; L.fire = []; L.warn = []; L.eff = []; L.queue = []; L.shotT = 2.6; L.diving = false;
-    L.shake = 1; L.callout = null;
-    if (s.hp < s.maxHp) { s.hp = Math.min(s.maxHp, s.hp + 3); s.floats.push({ x: s.px, y: s.py - 30, t: 0, text: '+1½ hearts', color: '#ff8aa0' }); }   // landing a blow lets you catch your breath
-    s.floats.push({ x: wp.x, y: 270, t: 0, text: perfect ? 'PERFECT' : 'HIT', color: perfect ? '#ffe066' : '#fff' });
-    for (let i = 0; i < 4; i++) s.bursts.push({ x: wp.x + (Math.random() - .5) * 90, y: wp.y + (Math.random() - .5) * 70, t: 0, big: true });
-    if (L.dragonHp <= 0.01) { L.dragonHp = 0; s.win = true; s.winT = 0; }
-    else if (lairStage(L) > before) L.roar = { t: 0, dur: 2.0 };
-  } else {
-    L.meter = METER.miss;
-    s.floats.push({ x: aimX, y: aimY, t: 0, text: 'MISS', color: '#f88' });
-  }
+  if (d > R_HIT) { L.meter = METER.miss; L.wait = 0.8; s.floats.push({ x: aimX, y: aimY, t: 0, text: 'MISS', color: '#f88' }); return; }
+  L.hits++; L.meter = 0; L.recoil = 1; L.atk = null; L.roar = { t: 0, dur: 2.2 };
+  s.floats.push({ x: wp.x, y: 280, t: 0, text: d <= R_PERFECT ? 'PERFECT' : 'HIT', color: d <= R_PERFECT ? '#ffe066' : '#ffd2a8' });
+  s.bursts.push({ x: wp.x, y: wp.y, t: 0, big: true }, { x: wp.x, y: wp.y, t: 0, gold: true });
+  if (L.hits >= BOSS_HITS) { s.win = true; s.winT = 0; return; }
+  L.wait = BOSS_GAP[phaseOf(L) - 1];
+  if (s.hp < s.maxHp) { s.hp = Math.min(s.maxHp, s.hp + 2); s.floats.push({ x: s.px, y: s.py - 30, t: 0, text: '+1 heart', color: '#ff8aa0' }); }
+  showBanner('Phase ' + phaseOf(L), 'The dragon gets faster');
 }
+
 // ================= ambient particles =================
 function ambStep(st, dt) {
   const s = state, k = s.biome.amb.kind, z = st.z;
@@ -804,8 +809,7 @@ function update(rdt) {
 
   if (s.win) {                                         // boss defeated: let the moment breathe, then show the result
     s.winT += rdt; s.ts = 1;
-    if (Math.random() < 0.3) s.bursts.push({ x: s.lair.dx + (Math.random() - .5) * 200, y: 140 + (Math.random() - .5) * 100, t: 0, big: Math.random() < .5, gold: true });
-    if (s.winT > 4.4) { finishRun(); }
+    if (s.winT > 3.2) finishRun();
     return;
   }
   if (s.over) return;
@@ -850,12 +854,12 @@ function update(rdt) {
   for (const p of s.trail) { p.y += dy; p.t += dt; }
   s.trail = s.trail.filter(p => p.t < 0.45);
 
-  s.nextSpawn -= dy;
+  if (!L) s.nextSpawn -= dy;                            // the volcano arena has no blocks
   if (s.nextSpawn <= 0) {
     spawnRow();
     if (s.clusterLeft > 0) { s.clusterLeft--; s.nextSpawn = 130; }
-    else s.nextSpawn = (s.lair ? 330 : rowBaseAt(diffNow())) * (s.biome.gap || 1) + Math.random() * 120;
-    if (s.haz.length && !s.lair) s.nextSpawn *= 1.25;   // thinner blocks while a hazard is around
+    else s.nextSpawn = rowBaseAt(diffNow()) * (s.biome.gap || 1) + Math.random() * 120;
+    if (s.haz.length) s.nextSpawn *= 1.25;   // thinner blocks while a hazard is around
     if (s.retry) { s.retry = false; s.nextSpawn = 70; }
   }
   for (const o of s.obstacles) {
@@ -898,7 +902,7 @@ function update(rdt) {
   for (const o of s.obstacles) {
     if (o.spent || !hitsObstacle(o, s.px, s.py, s.r * 0.8 - 1)) continue;   // a little inside the drawn block: the art has rounded edges
     if (s.inv <= 0) { takeHit(o.beh || o.vx ? Math.ceil(DMG[o.tier] / 2) : DMG[o.tier]);   // moving blocks are harder to dodge, so they hurt half as much
-      s.inv = build.inv + HIT_GRACE; if (L) L.meter = Math.max(0, L.meter + METER.hit); }
+      s.inv = build.inv + HIT_GRACE; }
     else continue;                                     // still recovering from the last hit: pass through
     s.cause = { blk: o.tier, biome: s.biome.id }; o.spent = true; s.hurt = 0.35;
     s.bursts.push({ x: s.px, y: s.py, t: 0, big: true });
@@ -1479,7 +1483,7 @@ const OBJ = {
     ctx.shadowBlur = 5; ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.strokeRect(2, 2, w - 4, h - 4); ctx.restore();
     ctx.strokeStyle = col + '66'; ctx.lineWidth = 1; for (let x = 20; x < w - 6; x += 20) { ctx.beginPath(); ctx.moveTo(x, 4); ctx.lineTo(x, h - 4); ctx.stroke(); } for (let y = 20; y < h - 6; y += 20) { ctx.beginPath(); ctx.moveTo(4, y); ctx.lineTo(w - 4, y); ctx.stroke(); }
   },
-  ashlands: rockObj({ pal: [[6, 4, 4], [30, 24, 22], [70, 60, 54], [118, 104, 94]], vein: true, cracks: true, cr: 6, edge: 3.5, rough: 1, shadow: 'rgba(255,90,10,.35)' }),  lair: rockObj({ pal: [[6, 3, 5], [26, 14, 16], [58, 36, 34], [100, 68, 58]], vein: true, cr: 8, edge: 2, rough: .9, shadow: 'rgba(255,80,10,.45)' }),
+  ashlands: rockObj({ pal: [[6, 4, 4], [30, 24, 22], [70, 60, 54], [118, 104, 94]], vein: true, cracks: true, cr: 6, edge: 3.5, rough: 1, shadow: 'rgba(255,90,10,.35)' }),
 };
 
 const SEP = { cave: { tint: '#e0d4ff', ta: .15, rim: '#eadfff', ra: .5 }, ashlands: { tint: '#000', ta: .24, rim: '#ffd2a0', ra: .38 }, jungle: { tint: '#000', ta: 0, glow: '#fff2b0', ga: .8 }, swamp: { tint: '#ffb070', ta: .16, rim: '#f2e6a8', ra: .42 } };
@@ -1544,7 +1548,7 @@ function drawObstacle(o, t, part) {                       // part 1 = the art, 2
 
 // ================= atmosphere: edge props, grading, darkness, bloom =================
 const GRADE = { forest: '#ffd86a', orchard: '#ffe08a', meadow: '#ffe9a0', beach: '#ffd49a', mountains: '#8fb4ff', desert: '#ff9a4a', swamp: '#7dffa0', city: '#9fb0ff', jungle: '#5aff9a', ocean: '#4ab8ff',
-  arctic: '#9ad6ff', ruins: '#ffcf7a', storm: '#6a8aff', cave: '#a070ff', factory: '#ff9a4a', abyss: '#2a6aff', moon: '#aab8ff', space: '#b070ff', grid: '#ff40d0', ashlands: '#ff7a3a', lair: '#ff5a2a' };
+  arctic: '#9ad6ff', ruins: '#ffcf7a', storm: '#6a8aff', cave: '#a070ff', factory: '#ff9a4a', abyss: '#2a6aff', moon: '#aab8ff', space: '#b070ff', grid: '#ff40d0', ashlands: '#ff7a3a' };
 const EDGE = {};
 function edgeSprites(id) {                               // big dark props that hang in over the edges of the course; they cannot hurt you
   if (EDGE[id]) return EDGE[id];
@@ -1646,16 +1650,6 @@ const GBASE = {
     ctx.fillStyle = 'rgba(255,255,255,.5)';  for (let y = (d % 80) - 80; y < H; y += 80) { ctx.fillRect(W * .27 - 2, y, 3, 36); ctx.fillRect(W * .73 - 1, y, 3, 36); }
     const zi = Math.floor(d / 1500); const zy = d - zi * 1500;   // a zebra crossing every so often
     if (zy < H + 40) { ctx.fillStyle = 'rgba(255,255,255,.55)'; for (let x = 44; x < W - 44; x += 26) ctx.fillRect(x, zy - 18, 14, 36); }
-  },
-  lair(d, s) {                                           // two rivers of lava winding down the cave floor
-    for (const [cx, amp, f, ph] of [[110, 70, .0085, 0], [W - 100, 60, .0072, 2]]) {
-      const x = y => cx + amp * Math.sin((d - y) * f + ph);
-      ctx.save(); ctx.shadowColor = '#ff5a1a'; ctx.shadowBlur = 22; ctx.lineJoin = 'round';
-      for (const [w, col] of [[34, '#8a1c0a'], [22, '#d9440f'], [10, '#ffb13a']]) {
-        ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); for (let y = -10; y <= H + 10; y += 10) y === -10 ? ctx.moveTo(x(y), y) : ctx.lineTo(x(y), y); ctx.stroke(); ctx.shadowBlur = 0;
-      }
-      ctx.restore();
-    }
   },
   space(d, s) {                                          // drifting nebula clouds and a far planet
     for (let k = 0; k < 4; k++) {
@@ -1794,11 +1788,6 @@ const GROUND = {
     if (rn() < .25) { ctx.fillStyle = 'rgba(255,255,255,.5)'; circ(rn() * W, y, .8 + rn() * 1.2); ctx.fill(); }
     if (rn() < .06) { const x = rn() * W; ctx.strokeStyle = 'rgba(160,200,255,.35)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 18, y - 36); ctx.stroke(); }   // distant comet
   },
-  lair(rn, y) {
-    for (let k = 0; k < 2; k++) { const x = rn() * W, r = rn();
-      if (r < .5) { ctx.strokeStyle = 'rgba(255,110,40,.35)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x, y); for (let j = 0; j < 4; j++) ctx.lineTo(x + (rn() - .5) * 30, y + (j + 1) * 7); ctx.stroke(); }
-      else { ctx.fillStyle = 'rgba(0,0,0,.3)'; polyPath(blob(x, y, 6 + rn() * 10, 6, .35, rn)); ctx.fill(); } }
-  },
 };
 
 function drawGround(s, B, alpha) {
@@ -1812,8 +1801,7 @@ function drawGround(s, B, alpha) {
     for (let y = off2 - FT; y < H; y += FT) for (let x = sx - FT; x < W; x += FT) ctx.drawImage(tex, Math.round(x), Math.round(y));
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = alpha;
   }
-  if (GBASE[B.id] && ['beach', 'city', 'lair', 'space'].includes(B.id)) GBASE[B.id](d, s);
-  if (GBASE[B.id] && !['beach', 'city', 'lair', 'space'].includes(B.id)) GBASE[B.id](d, s);   // overlays (light shafts, fog, lightning) sit on top
+  if (GBASE[B.id]) GBASE[B.id](d, s);
   ctx.restore();
 }
 
@@ -1830,7 +1818,7 @@ function drawHeart(x, y, s, fill, color = '#ff3b5c') {
   heartPath(x, y, s); ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fill();
   if (fill > 0) {
     ctx.save(); ctx.beginPath(); ctx.rect(x - s, y - s, s * 2 * fill, s * 2); ctx.clip();
-    heartPath(x, y, s); ctx.shadowColor = color; ctx.shadowBlur = 8; ctx.fillStyle = color; ctx.fill();
+    heartPath(x, y, s); ctx.shadowColor = color; ctx.shadowBlur = state.lair ? 0 : 8; ctx.fillStyle = color; ctx.fill();
     ctx.restore();
   }
   heartPath(x, y, s); ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1.5; ctx.stroke();
@@ -1851,662 +1839,176 @@ function drawAmbient(s) {
   ctx.globalAlpha = 1;
 }
 
-const enragedOf = L => L.dragonHp < 0.3;
-
-const lairStage = L => phaseOf(L) + (enragedOf(L) ? 1 : 0);
-
-const LAIR_CD = [0, 3.8, 3.3, 3.0, 2.8, 2.6];        // base seconds between attack starts, by stage (phase, +1 in the enrage)
-const LAIR_POOL = {                                      // weight of each attack by phase 1..4
-  orange: [5, 3, 2, 1.4], fan: [2, 3, 2.4, 2], wall: [3, 3, 2.4, 2], meteor: [1.5, 2.4, 2, 2], mirror: [0, 2, 2.4, 2.4],
-  beam: [0, 2.4, 2.4, 2.4], wisps: [0, 2, 2, 2], gust: [0, 1.6, 2, 2], pillars: [0, 1.6, 2.4, 2.4],
-  ring: [0, 0, 2, 2.4], spiral: [0, 0, 2, 2.4], tail: [0, 0, 2, 2.4], dive: [0, 0, 1.5, 2.4], black: [0, 0, 0.7, 1.1], inferno: [0, 0, 0, 1.5],
-};
-const LAIR_COMBOS = [                                    // [minPhase, weight, [[kind, delaySeconds], ...]]
-  [2, 2, [['wall', 0], ['orange', 1.5]]],
-  [2, 2, [['mirror', 0], ['fan', 2.1]]],
-  [2, 1.5, [['meteor', 0], ['orange', 1.6], ['orange', 2.8]]],
-  [3, 2, [['pillars', 0], ['fan', 1.2]]],
-  [3, 1.6, [['beam', 0], ['wisps', 0.6]]],
-  [3, 1.6, [['wall', 0], ['black', 1.6]]],
-  [3, 1.5, [['spiral', 0], ['orange', 1.8], ['orange', 3.0]]],
-  [4, 2, [['ring', 0], ['mirror', 3.0]]],
-  [4, 1.8, [['tail', 0], ['wall', 2.0]]],
-  [4, 1.6, [['dive', 0], ['wisps', 2.9]]],
-  [4, 1.6, [['inferno', 0], ['fan', 1.8], ['orange', 3.2], ['wall', 4.4]]],
-  [4, 1.4, [['meteor', 0], ['wall', 1.4], ['pillars', 3.4]]],
-];
-
-const lairMouth = L => ({ x: L.dx + L.ox + L.bx, y: MOUTH_Y + L.oy + L.by });
-
-function weakPos(L) { return { x: L.dx + L.ox + L.bx, y: 145 + L.oy + L.by }; }   // the heart-stone; drifts a little while you aim
-
-function lairHurt(units, soft) {                         // a hit from the dragon: respects recovery time, costs charge (soft = a graze: no charge lost)
-  const s = state, L = s.lair;
-  if (s.inv > 0 || s.over || s.win) return false;
-  takeHit(units); s.inv = Math.max(build.inv, 1.6); s.hurt = 0.35;       // a longer breather than the course gives: the dragon's hits come in clusters
-  if (!soft) L.meter = Math.max(0, L.meter + (units >= 3 ? METER.heavy : METER.hit));
-  L.shake = Math.max(L.shake, units >= 3 ? 0.55 : 0.28);
-  s.bursts.push({ x: s.px, y: s.py, t: 0, big: true });
-  return true;
-}
-
-function lairLaunch(kind, opts) {                        // start one attack's telegraph
-  const s = state, L = s.lair, def = ATK[kind], ph = phaseOf(L), st = lairStage(L);
-  const tele = [0, 1, 1, 0.95, 0.9, 0.86][st];
-  const w = { kind, t: 0, opts: opts || {}, dur: Math.max(def.quick && st >= 4 ? 0.58 : 0.72, def.dur * tele) };
-  if (def.init) def.init(w, s, L, ph);
-  L.warn.push(w);
-  if (def.name) L.callout = { text: def.name, sub: def.sub || '', t: 0 };
-  if (def.heavy) L.heavyUntil = L.T + def.span;
-  L.lastKind = kind;
-  return w;
-}
-
-function lairFire(x, y, vx, vy, r, kind, extra) { const f = Object.assign({ x, y, vx, vy, r, kind: kind || 'orange', age: 0 }, extra); state.lair.fire.push(f); return f; }
-
-function lairBoom(x, y, big) { state.bursts.push({ x, y, t: 0, big: true }); if (big) state.lair.shake = Math.max(state.lair.shake, big); }
-
-const ATK = {};
-const smooth01 = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-function dstroke(w, col) { ctx.lineWidth = w + 3.5; ctx.strokeStyle = 'rgba(20,0,0,.6)'; ctx.stroke(); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.stroke(); }
-function tellLine(x0, y0, x1, y1, k) {                  // dashed aim line + landing reticle, with a dark casing so it reads on lava
-  ctx.save(); ctx.setLineDash([12, 9]); ctx.lineDashOffset = -k * 80;
-  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); dstroke(2.5, `rgba(255,${210 - 90 * k | 0},90,${0.55 + 0.45 * k})`); ctx.setLineDash([]);
-  const r = 22 - 10 * k; ctx.fillStyle = `rgba(255,40,20,${0.12 + 0.25 * k})`; circ(x1, y1, r); ctx.fill();
-  ctx.beginPath(); ctx.arc(x1, y1, r, 0, TAU); ctx.moveTo(x1 - r - 8, y1); ctx.lineTo(x1 - r + 6, y1); ctx.moveTo(x1 + r - 6, y1); ctx.lineTo(x1 + r + 8, y1); ctx.moveTo(x1, y1 - r - 8); ctx.lineTo(x1, y1 - r + 6); dstroke(2.5, `rgba(255,230,160,${0.7 + 0.3 * k})`);
-  ctx.restore();
-}
-function safeBox(x, y, w, h, k) {                       // the green "stand here" zone
-  ctx.save(); ctx.fillStyle = 'rgba(80,255,150,.16)'; ctx.fillRect(x, y, w, h); ctx.setLineDash([9, 7]); ctx.lineDashOffset = -k * 60; ctx.beginPath(); ctx.rect(x, y, w, h); dstroke(3, `rgba(150,255,190,${0.65 + 0.35 * Math.abs(Math.sin(k * 11))})`);
-  ctx.restore();
-}
-function dangerBox(x, y, w, h, k) { ctx.save(); ctx.fillStyle = `rgba(255,40,20,${0.16 + 0.16 * k})`; ctx.fillRect(x, y, w, h); ctx.beginPath(); ctx.rect(x, y, w, h); dstroke(2, `rgba(255,120,80,${0.5 + 0.4 * k})`); ctx.restore(); }
-
-ATK.orange = { name: 'Fireball', dur: 0.85, quick: true, breath: true,
-  init(w, s) { w.tx = s.px; },
-  tick(w, s, L) { if (phaseOf(L) >= 2 && w.t < w.dur * 0.5) w.tx = s.px + s.vx * 0.1; },
-  tell(w, s, t, L) { const m = lairMouth(L); tellLine(m.x, m.y, w.tx, s.py, w.t / w.dur); },
-  fire(w, s, L) { const m = lairMouth(L), a = Math.atan2(s.py - m.y, w.tx - m.x), v = [0, 250, 270, 295, 320, 345][lairStage(L)]; lairFire(m.x, m.y, Math.cos(a) * v, Math.sin(a) * v, 14); } };
-
-ATK.fan = { name: 'Fireball fan', dur: 0.9, quick: true, breath: true,
-  init(w, s, L) { w.tx = s.px; w.n = phaseOf(L) >= 3 ? 5 : 3; w.sp = phaseOf(L) >= 3 ? 0.27 : 0.3; },
-  tick(w, s, L) { if (w.t < w.dur * 0.45) w.tx = s.px; },
-  tell(w, s, t, L) { const m = lairMouth(L), base = Math.atan2(s.py - m.y, w.tx - m.x), k = w.t / w.dur;
-    for (let i = 0; i < w.n; i++) { const a = base + (i - (w.n - 1) / 2) * w.sp; tellLine(m.x, m.y, m.x + Math.cos(a) * (s.py - m.y) / Math.sin(a), s.py, k); } },
-  fire(w, s, L) { const m = lairMouth(L), base = Math.atan2(s.py - m.y, w.tx - m.x), v = [0, 240, 255, 275, 295, 315][lairStage(L)];
-    for (let i = 0; i < w.n; i++) { const a = base + (i - (w.n - 1) / 2) * w.sp; lairFire(m.x, m.y, Math.cos(a) * v, Math.sin(a) * v, 13); } } };
-
-ATK.wall = { name: 'Fire wall', sub: 'find the gap', dur: 1.0, breath: true,
-  init(w, s, L) { const ph = phaseOf(L); w.gw = [0, 150, 138, 126, 116][ph]; w.gaps = [12, W / 2 + 6].map(x => x + Math.random() * (W / 2 - 18 - w.gw)); },   // one gap in each half
-  tell(w, s) { const k = w.t / w.dur, [a, b] = w.gaps;
-    dangerBox(0, 282, a, 28, k); dangerBox(a + w.gw, 282, b - a - w.gw, 28, k); dangerBox(b + w.gw, 282, W - b - w.gw, 28, k);
-    ctx.lineWidth = 4;
-    for (const g of w.gaps) { safeBox(g, 278, w.gw, 36, k); ctx.fillStyle = 'rgba(190,255,210,.95)'; ctx.font = '800 22px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 4;
-      for (let i = 0; i < 3; i++) { const yy = 340 + i * 90 + (k * 70) % 30; ctx.strokeText('↓', g + w.gw / 2, yy); ctx.fillText('↓', g + w.gw / 2, yy); } } },
-  fire(w, s, L) { const v = 168 + 10 * lairStage(L); for (let i = 0; i < 15; i++) { const x = 16 + 32 * i; if (w.gaps.every(g => x < g - 4 || x > g + w.gw + 4)) lairFire(x, 296, 0, v, 15); } } };
-
-ATK.black = { name: 'BLACK FIRE', sub: 'instant death. leave the red column', dur: 1.3, breath: true, quick: true, cdAdd: 0.5,
-  init(w, s) { w.tx = s.px; },
-  tick(w, s) { if (w.t < w.dur * 0.35) w.tx = s.px; },
-  tell(w, s, t, L) { const k = w.t / w.dur, m = lairMouth(L);
-    ctx.fillStyle = `rgba(255,20,50,${0.14 + 0.28 * Math.abs(Math.sin(k * 14))})`; ctx.fillRect(w.tx - 20, 290, 40, H - 290);
-    ctx.beginPath(); ctx.rect(w.tx - 20, 290, 40, H - 290); dstroke(2.5, `rgba(255,70,90,${0.7 + 0.3 * k})`);
-    tellLine(m.x, m.y, w.tx, 300, k); },
-  fire(w, s, L) { lairFire(w.tx, 296, 0, 520, 8, 'black'); } };
-
-// --- meteor rain: marked impact circles, each leaves a burning patch for a few seconds
-ATK.meteor = { name: 'Meteor rain', dur: 0.45, breath: false,
-  init(w, s, L) { w.n = [0, 3, 3, 4, 5, 6][lairStage(L)]; },
-  tell(w, s, t, L) { ctx.fillStyle = `rgba(255,60,20,${0.05 + 0.12 * w.t / w.dur})`; ctx.fillRect(0, 0, W, 330); },
-  fire(w, s, L) {
-    const st = lairStage(L), xs = [];
-    for (let i = 0; i < w.n; i++) {
-      let x = i === 0 ? s.px + s.vx * 0.3 : s.px + (Math.random() - .5) * 360, tries = 0;
-      x = clamp(x, 44, W - 44); while (xs.some(q => Math.abs(q - x) < 135) && tries++ < 30) x = clamp(s.px + (Math.random() - .5) * 460, 44, W - 44);
-      xs.push(x);
-      L.eff.push({ kind: 'mark', t: -i * (st >= 4 ? 0.26 : 0.34), x, y: s.py - 14 + (Math.random() - .5) * 50, r: 46, fall: 0.9, dur: 1.25, hit: false });
-    }
-  } };
-ATK.mark = { name: '',
-  upd(e, s, L) { if (!e.hit && e.t >= e.fall) { e.hit = true; lairBoom(e.x, e.y, 0.35);
-      if (Math.hypot(s.px - e.x, s.py - e.y) < e.r + s.r * 0.8) lairHurt(2);
-      L.eff.push({ kind: 'patch', t: 0, x: e.x, y: e.y, r: 28, dur: 2.3 }); } },
-  draw(e, s, t) { if (e.t < 0) return; const k = clamp(e.t / e.fall, 0, 1);
-    if (e.t < e.fall) {
-      ctx.save(); ctx.translate(e.x, e.y); ctx.scale(1, 0.62);                       // a marked circle on the ground, filling as the rock comes
-      ctx.setLineDash([9, 6]); circ(0, 0, e.r); dstroke(3.5, `rgba(255,${120 + 100 * Math.abs(Math.sin(k * 16)) | 0},70,0.95)`); ctx.setLineDash([]);
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, e.r); g.addColorStop(0, `rgba(255,60,20,${0.25 + 0.5 * k})`); g.addColorStop(1, `rgba(255,60,20,${0.12 + 0.3 * k})`);
-      ctx.fillStyle = g; circ(0, 0, e.r * (0.35 + 0.65 * k)); ctx.fill(); ctx.restore();
-      if (k > 0.55) { const u = (k - 0.55) / 0.45, ry = e.y - 700 * (1 - u * u), rx = e.x - 160 * (1 - u * u);   // the meteor itself
-        ctx.save(); ctx.globalCompositeOperation = 'lighter';
-        const tg = ctx.createLinearGradient(rx - 70, ry - 160, rx, ry); tg.addColorStop(0, 'rgba(255,90,20,0)'); tg.addColorStop(1, 'rgba(255,170,60,.8)');
-        ctx.strokeStyle = tg; ctx.lineWidth = 16; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(rx - 70, ry - 160); ctx.lineTo(rx, ry); ctx.stroke();
-        const mg = ctx.createRadialGradient(rx, ry, 1, rx, ry, 24); mg.addColorStop(0, '#fff'); mg.addColorStop(.4, '#ffb040'); mg.addColorStop(1, 'rgba(255,60,10,0)');
-        ctx.fillStyle = mg; circ(rx, ry, 24); ctx.fill(); ctx.restore(); }
-    } else { const u = (e.t - e.fall) / (e.dur - e.fall); ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createRadialGradient(e.x, e.y, 2, e.x, e.y, e.r * (1 + u)); g.addColorStop(0, `rgba(255,240,180,${1 - u})`); g.addColorStop(.5, `rgba(255,120,30,${0.8 * (1 - u)})`); g.addColorStop(1, 'rgba(255,40,0,0)');
-      ctx.fillStyle = g; circ(e.x, e.y, e.r * (1 + u)); ctx.fill(); ctx.restore(); } } };
-ATK.patch = { layer: 'g',
-  upd(e, s) { if (e.t > 0.15 && e.t < e.dur - 0.5 && Math.hypot(s.px - e.x, s.py - e.y) < e.r + s.r * 0.8) lairHurt(1, true); },
-  draw(e, s, t) { const a = clamp(Math.min(e.t / 0.25, (e.dur - e.t) / 0.7), 0, 1);
-    ctx.save(); ctx.translate(e.x, e.y); ctx.scale(1, 0.7); ctx.globalAlpha = a;
-    const g = ctx.createRadialGradient(0, 0, 4, 0, 0, e.r * 1.25); g.addColorStop(0, 'rgba(255,200,80,.95)'); g.addColorStop(.45, 'rgba(255,90,20,.85)'); g.addColorStop(.8, 'rgba(120,20,5,.75)'); g.addColorStop(1, 'rgba(40,5,0,0)');
-    ctx.fillStyle = g; circ(0, 0, e.r * 1.25); ctx.fill(); ctx.restore();
-    ctx.save(); ctx.globalAlpha = a; ctx.globalCompositeOperation = 'lighter';       // little flames licking up
-    for (let i = 0; i < 6; i++) { const ph = i * 2.1 + e.x, fx = e.x + Math.sin(ph) * e.r * .6, h = 14 + 10 * Math.sin(t * 9 + ph), fy = e.y - 4;
-      const fg = ctx.createLinearGradient(fx, fy, fx, fy - h); fg.addColorStop(0, 'rgba(255,160,40,.8)'); fg.addColorStop(1, 'rgba(255,60,10,0)');
-      ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(fx - 6, fy); ctx.quadraticCurveTo(fx, fy - h * 1.1, fx + 6, fy); ctx.fill(); }
-    ctx.restore(); } };
-
-// --- mirror volley: bolts from both sides crossing on the ship's line, one pocket stays open
-ATK.mirror = { name: 'Crossfire', sub: 'stand in the green lane', dur: 1.0, breath: true, quick: true,
-  init(w, s, L) {
-    w.sx = clamp(s.px + (Math.random() - .5) * 280, 70, W - 70); w.T = phaseOf(L) >= 3 ? 1.15 : 1.4; w.tg = [];
-    for (let x = 24, i = 0; x < W; x += 58, i++) if (Math.abs(x - w.sx) > 72) w.tg.push({ x, side: i % 2 ? 1 : -1 });
-  },
-  tell(w, s) { const k = w.t / w.dur;
-    for (const g of w.tg) { const ox = g.side < 0 ? -12 : W + 12; ctx.setLineDash([9, 9]); ctx.beginPath(); ctx.moveTo(ox, 300); ctx.lineTo(g.x, s.py); dstroke(2, `rgba(255,190,100,${0.35 + 0.5 * k})`); ctx.setLineDash([]);
-      ctx.beginPath(); ctx.moveTo(g.x - 9, s.py - 9); ctx.lineTo(g.x + 9, s.py + 9); ctx.moveTo(g.x + 9, s.py - 9); ctx.lineTo(g.x - 9, s.py + 9); dstroke(3.5, `rgba(255,80,50,${0.6 + 0.4 * k})`); }
-    safeBox(w.sx - 55, s.py - 34, 110, 68, k); },
-  fire(w, s, L) { for (const g of w.tg) { const ox = g.side < 0 ? -12 : W + 12, dx = g.x - ox, dy = s.py - 300, d = Math.hypot(dx, dy), v = d / w.T; lairFire(ox, 300, dx / d * v, dy / d * v, 13); } } };
-
-// --- flame breath: a cone sweeps across part of the ship's line; the unswept side is safe
-ATK.beam = { name: 'Flame breath', sub: 'run to the cool side', dur: 1.15, breath: true, heavy: true, span: 3.4, cdAdd: 1.6,
-  init(w, s, L) {
-    const ph = phaseOf(L), left = s.px < W / 2, cover = [0, 0, 0.6, 0.62, 0.66][ph] * W, dbl = lairStage(L) >= 5;
-    w.sw = [0, 0, 2.1, 1.95, 1.8][ph];
-    if (dbl) { const c = clamp(s.px, 130, W - 130); w.beams = [{ x0: -30, x1: c - 70 }, { x0: W + 30, x1: c + 70 }]; }
-    else if (left) w.beams = [{ x0: -30, x1: cover, x2: ph >= 3 ? cover * 0.35 : null }];
-    else w.beams = [{ x0: W + 30, x1: W - cover, x2: ph >= 3 ? W - cover * 0.35 : null }];
-  },
-  tell(w, s, t, L) { const m = lairMouth(L), k = w.t / w.dur;
-    for (const b of w.beams) { const xs = [b.x0, b.x1, b.x2].filter(v => v != null), lo = Math.min(...xs), hi = Math.max(...xs);
-      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(lo, s.py + 20); ctx.lineTo(hi, s.py + 20); ctx.closePath();
-      ctx.fillStyle = `rgba(255,50,20,${0.16 + 0.1 * Math.abs(Math.sin(k * 9))})`; ctx.fill(); ctx.setLineDash([10, 8]); dstroke(2.5, `rgba(255,140,70,${0.6 + 0.4 * k})`); ctx.setLineDash([]);
-      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(b.x0, s.py + 20); dstroke(3, 'rgba(255,240,180,.9)'); }
-    if (w.beams.length === 1) { const b = w.beams[0], left = b.x1 > b.x0; if (left) safeBox(Math.max(...[b.x1, b.x2 == null ? -9e9 : b.x2]) + 30, s.py - 34, W, 68, k); else safeBox(0, s.py - 34, Math.min(...[b.x1, b.x2 == null ? 9e9 : b.x2]) - 30, 68, k); }
-    else safeBox(w.beams[0].x1 + 22, s.py - 34, w.beams[1].x1 - w.beams[0].x1 - 44, 68, k); },
-  fire(w, s, L) { L.eff.push({ kind: 'beam', t: 0, dur: 0.4 + w.sw * (w.beams[0].x2 != null ? 1.55 : 1) + 0.3, ign: 0.4, sw: w.sw, beams: w.beams }); } };
-ATK.beam.beamX = (e, b) => {                              // where the beam points on the ship's line right now
-  const u = clamp((e.t - e.ign) / e.sw, 0, 9);
-  if (b.x2 == null) return b.x0 + (b.x1 - b.x0) * smooth01(Math.min(1, u));
-  return u <= 1 ? b.x0 + (b.x1 - b.x0) * smooth01(u) : b.x1 + (b.x2 - b.x1) * smooth01((u - 1) / 0.55);
-};
-ATK.beam.upd = (e, s, L) => { e.on = e.t > 0.3;
-  const m = lairMouth(L);
-  if (e.on) for (const b of e.beams) { const bx = ATK.beam.beamX(e, b), ang = Math.atan2(bx - m.x, s.py - m.y), sa = Math.atan2(s.px - m.x, s.py - m.y);
-    if (Math.abs(sa - ang) < 0.07 + 12 / (s.py - m.y)) lairHurt(3); } };
-
-// --- wing gust: shoves the ship sideways while a volley comes in
-ATK.gust = { name: 'Wing gust', sub: 'the wind pushes you', dur: 1.0, wings: true, heavy: true, span: 3.2, cdAdd: 1.4,
-  init(w, s, L) { w.dir = Math.random() < 0.5 ? -1 : 1; if (s.px < 130) w.dir = 1; if (s.px > W - 130) w.dir = -1; },
-  tell(w, s) { const k = w.t / w.dur; ctx.save(); ctx.lineCap = 'round';
-    for (let i = 0; i < 6; i++) { const y = 360 + i * 55, x = ((w.t * 340 + i * 97) % 300) * w.dir + (w.dir > 0 ? 30 : W - 30);
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w.dir * 90, y); ctx.moveTo(x + w.dir * 90, y); ctx.lineTo(x + w.dir * 74, y - 11); ctx.moveTo(x + w.dir * 90, y); ctx.lineTo(x + w.dir * 74, y + 11); dstroke(4, `rgba(255,235,200,${0.5 + 0.5 * k})`); }
-    ctx.fillStyle = 'rgba(255,235,200,.95)'; ctx.font = '800 20px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 4; const gt = w.dir > 0 ? 'WIND \u2192' : '\u2190 WIND'; ctx.strokeText(gt, W / 2, s.py - 70); ctx.fillText(gt, W / 2, s.py - 70); ctx.restore(); },
-  fire(w, s, L) { L.eff.push({ kind: 'gust', t: 0, dur: 2.5, dir: w.dir });
-    const two = phaseOf(L) >= 3;
-    L.queue.push({ kind: 'orange', at: 0.5 }, { kind: two ? 'fan' : 'orange', at: 1.3 }, { kind: 'orange', at: 2.0 }); },
-  upd(e, s, L, dt) { const mag = [0, 0, 215, 240, 270][phaseOf(L)] * smooth01(e.t / 0.4) * smooth01((e.dur - e.t) / 0.4); s.fx.push += e.dir * mag; },
-  draw(e, s, t) { const a = smooth01(e.t / 0.3) * smooth01((e.dur - e.t) / 0.4); ctx.save(); ctx.strokeStyle = `rgba(255,225,190,${0.4 * a})`; ctx.lineWidth = 2; ctx.lineCap = 'round';
-    for (let i = 0; i < 16; i++) { const y = 330 + (i * 83) % 460, x = (((t * 520 + i * 151) % 640) - 80) * e.dir + (e.dir > 0 ? 0 : W); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + e.dir * (50 + i % 3 * 18), y); ctx.stroke(); } ctx.restore(); } };
-
-// --- lava pillars erupting in two marching fronts that close on a pocket near the ship
-ATK.pillars = { name: 'Lava pillars', sub: 'find the pocket', dur: 0.4, heavy: true, span: 3.4, cdAdd: 1.5,
-  init(w, s, L) { w.pocket = clamp(s.px + (Math.random() - .5) * 260, 90, W - 90); },
-  tell() {},
-  fire(w, s, L) {
-    const cols = [], sp = 46, n = Math.floor(W / sp), st = 0.15 - 0.012 * (lairStage(L) - 2);
-    for (let i = 0; i < n; i++) { const x = sp / 2 + i * sp; if (Math.abs(x - w.pocket) < 66) continue; const fromEdge = Math.min(i, n - 1 - i) * 1; cols.push({ x, t0: fromEdge * st }); }
-    L.eff.push({ kind: 'pillars', t: 0, dur: 0.75 + 0.55 + (n / 2) * st + 0.5, cols, pocket: w.pocket, wu: 0.8, burst: 0.55 });
-  },
-  upd(e, s, L) { for (const c of e.cols) { const a = e.t - c.t0; if (a > e.wu && a < e.wu + e.burst && Math.abs(s.px - c.x) < 29 + s.r * 0.8) lairHurt(3);
-      if (a > e.wu && !c.go) { c.go = true; L.shake = Math.max(L.shake, 0.2); } } },
-  draw(e, s, t) { const py = s.py;
-    if (e.t < 1.6) safeBox(e.pocket - 40, py - 34, 80, 68, e.t * 1.2);
-    for (const c of e.cols) { const a = e.t - c.t0; if (a < 0 || a > e.wu + e.burst + 0.25) continue;
-      if (a < e.wu) { const k = a / e.wu; ctx.save(); ctx.translate(c.x, py + 6); ctx.scale(1, 0.55);               // cracks glow in the ground
-        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 34); g.addColorStop(0, `rgba(255,170,50,${0.35 + 0.6 * k})`); g.addColorStop(1, `rgba(255,50,10,${0.15 + 0.3 * k})`); ctx.fillStyle = g; circ(0, 0, 34); ctx.fill();
-        ctx.setLineDash([8, 5]); circ(0, 0, 31); dstroke(3.5, `rgba(255,${180 + 60 * k | 0},90,${0.7 + 0.3 * k})`); ctx.setLineDash([]);
-        ctx.strokeStyle = `rgba(255,235,150,${0.9 * k})`; ctx.lineWidth = 2.5; for (let j = 0; j < 6; j++) { const an = j * 1.05 + c.x; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(an) * 38 * k, Math.sin(an) * 38 * k); ctx.stroke(); }
-        ctx.restore();
-      } else { const u = (a - e.wu) / e.burst, h = Math.sin(clamp(u, 0, 1) * Math.PI) * 300 * (u < 1 ? 1 : 0.1) + 20;           // the pillar
-        ctx.save(); const gg = ctx.createLinearGradient(c.x - 30, 0, c.x + 30, 0); gg.addColorStop(0, '#7a1608'); gg.addColorStop(.35, '#ffb040'); gg.addColorStop(.5, '#fff0b0'); gg.addColorStop(.65, '#ffb040'); gg.addColorStop(1, '#7a1608');
-        ctx.fillStyle = gg; ctx.beginPath(); ctx.moveTo(c.x - 30, py + 10); ctx.quadraticCurveTo(c.x - 24, py - h * 0.5, c.x - 14 + Math.sin(t * 20 + c.x) * 3, py - h); ctx.lineTo(c.x + 14, py - h); ctx.quadraticCurveTo(c.x + 24, py - h * 0.5, c.x + 30, py + 10); ctx.closePath(); ctx.fill();
-        ctx.globalCompositeOperation = 'lighter'; const rg = ctx.createRadialGradient(c.x, py - h * 0.4, 6, c.x, py - h * 0.4, 90); rg.addColorStop(0, 'rgba(255,160,50,.45)'); rg.addColorStop(1, 'rgba(255,60,10,0)'); ctx.fillStyle = rg; ctx.fillRect(c.x - 90, py - h - 60, 180, h + 120);
-        ctx.restore(); } } } };
-
-// --- ring of fire: a ring with one gap closes in; stand well out on the gap side
-ATK.ring = { name: 'Ring of fire', sub: 'get out through the gap', dur: 1.3, heavy: true, span: 3.6, cdAdd: 1.6, breath: true,
-  init(w, s, L) { const side = Math.random() < 0.5 ? -1 : 1; let dir = side; if (s.px < 150) dir = 1; if (s.px > W - 150) dir = -1;
-    dir = s.px < W / 2 ? 1 : -1; w.dir = dir; w.cx = clamp(s.px + dir * 75, 130, W - 130); w.cy = s.py; w.half = lairStage(L) >= 5 ? 0.3 : 0.34; w.R0 = 250; },
-  tell(w, s) { const k = w.t / w.dur, a0 = w.dir > 0 ? 0 : Math.PI; ctx.save(); ctx.translate(w.cx, w.cy);
-    ctx.fillStyle = 'rgba(255,60,30,.10)'; circ(0, 0, w.R0); ctx.fill();
-    ctx.setLineDash([12, 8]); ctx.beginPath(); ctx.arc(0, 0, w.R0, a0 + w.half, a0 - w.half + TAU); dstroke(4, `rgba(255,130,60,${0.6 + 0.4 * k})`); ctx.setLineDash([]);
-    ctx.beginPath(); ctx.arc(0, 0, w.R0, a0 - w.half, a0 + w.half); dstroke(7, `rgba(130,255,180,${0.7 + 0.3 * Math.abs(Math.sin(k * 10))})`);
-    ctx.fillStyle = 'rgba(120,255,170,.9)'; ctx.font = '700 14px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(w.dir > 0 ? '→ GAP' : 'GAP ←', 0, -14); ctx.restore(); },
-  fire(w, s, L) { L.eff.push({ kind: 'ring', t: 0, dur: 3.1, cx: w.cx, cy: w.cy, a0: w.dir > 0 ? 0 : Math.PI, half: w.half, R0: w.R0, n: 30 }); },
-  upd(e, s, L) { const R = e.R0 * (1 - smooth01(e.t / e.dur) * 0.97) ; e.R = R;
-    for (let i = 0; i < e.n; i++) { const an = e.a0 + e.half + (TAU - 2 * e.half) * (i + 0.5) / e.n; const x = e.cx + Math.cos(an) * R, y = e.cy + Math.sin(an) * R;
-      if (Math.hypot(x - s.px, y - s.py) < 12 + s.r * 0.8) { lairHurt(2); break; } } },
-  draw(e, s, t) { const R = e.R == null ? e.R0 : e.R, a = smooth01(e.t / 0.25) * smooth01((e.dur - e.t) / 0.2); if (a <= 0) return; ctx.save(); ctx.globalAlpha = a;
-    for (let i = 0; i < e.n; i++) { const an = e.a0 + e.half + (TAU - 2 * e.half) * (i + 0.5) / e.n; drawFireball({ x: e.cx + Math.cos(an) * R, y: e.cy + Math.sin(an) * R, r: 12, vx: -Math.sin(an) * 60, vy: Math.cos(an) * 60, kind: 'orange', age: e.t + i }, t); }
-    ctx.restore(); } };
-
-// --- flame spiral: a rotating pinwheel of fireballs
-ATK.spiral = { name: 'Flame spiral', sub: 'read the pinwheel', dur: 1.0, breath: true, heavy: true, span: 3.8, cdAdd: 1.4,
-  init(w, s, L) { w.dir = Math.random() < 0.5 ? -1 : 1; },
-  tell(w, s, t, L) { const m = lairMouth(L), k = w.t / w.dur; ctx.save(); ctx.translate(m.x, m.y + 10); ctx.rotate(w.t * 3 * w.dir); ctx.strokeStyle = `rgba(255,140,50,${0.3 + 0.5 * k})`; ctx.lineWidth = 2;
-    for (let i = 0; i < 5; i++) { ctx.rotate(TAU / 5); ctx.setLineDash([5, 7]); ctx.beginPath(); ctx.moveTo(10, 0); ctx.quadraticCurveTo(50, 12 * w.dir, 88, 40 * w.dir); ctx.stroke(); } ctx.restore(); },
-  fire(w, s, L) { L.eff.push({ kind: 'spiral', t: 0, dur: 3.2, dir: w.dir, acc: 0, a: Math.random() * TAU }); },
-  upd(e, s, L, dt) { e.acc += dt; const m = lairMouth(L), v = [0, 165, 175, 188, 200, 212][lairStage(L)], n = 10, step = 0.15;
-    while (e.acc >= step && e.t < e.dur - 0.2) { e.acc -= step; e.a += 0.29 * e.dir;
-      for (let i = 0; i < n; i++) { const an = e.a + i * TAU / n; if (Math.sin(an) > -0.2) lairFire(m.x, m.y, Math.cos(an) * v, Math.sin(an) * v, 9); } }
-    if (e.t >= e.dur - 0.2) e.acc = 0; } };
-
-// --- ember wisps: slow homing sparks that burn out
-ATK.wisps = { name: 'Ember wisps', sub: 'they follow you, then burn out', dur: 0.9, wings: true, cdAdd: 0.8,
-  init(w, s, L) { w.n = [0, 2, 2, 3, 3, 4][lairStage(L)]; },
-  tell(w, s, t, L) { const k = w.t / w.dur; ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < w.n; i++) { const sg = i % 2 ? 1 : -1, x = L.dx + sg * (100 + 24 * (i >> 1)), y = 170 + 12 * (i >> 1), g = ctx.createRadialGradient(x, y, 0, x, y, 8 + 14 * k); g.addColorStop(0, 'rgba(255,240,170,.9)'); g.addColorStop(1, 'rgba(255,100,30,0)'); ctx.fillStyle = g; circ(x, y, 8 + 14 * k); ctx.fill(); } ctx.restore(); },
-  fire(w, s, L) { for (let i = 0; i < w.n; i++) { const sg = i % 2 ? 1 : -1, x = L.dx + sg * (100 + 24 * (i >> 1)), y = 170 + 12 * (i >> 1), sp = 100 + 5 * lairStage(L);
-      lairFire(x, y, sg * 40, 80, 11, 'wisp', { sp, life: 5.2 }); } } };
-
-// --- dive bomb: the dragon plunges down a marked column and returns
-ATK.dive = { name: 'DIVE', sub: 'leave the column', dur: 1.35, wings: true, heavy: true, span: 3.4, cdAdd: 1.8,
-  init(w, s) { w.tx = s.px; },
-  tick(w, s, L, dt) { L.diving = true; const k = w.t / w.dur; if (k < 0.4) w.tx = s.px; w.wx = w.tx;
-    const goal = w.tx - L.dx; L.ox += (goal - L.ox) * Math.min(1, dt * 6); L.oy += (-40 * smooth01(k * 1.4) - L.oy) * Math.min(1, dt * 6); L.sc += (1.08 - L.sc) * Math.min(1, dt * 4); },
-  tell(w, s) { const k = w.t / w.dur; ctx.fillStyle = `rgba(255,30,40,${0.18 + 0.25 * Math.abs(Math.sin(k * 13))})`; ctx.fillRect(w.tx - 76, 300, 152, H - 300);
-    ctx.setLineDash([12, 8]); ctx.beginPath(); ctx.rect(w.tx - 76, 300, 152, H - 300); dstroke(3, `rgba(255,110,90,${0.7 + 0.3 * k})`); ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(255,200,180,.85)'; ctx.font = '700 22px system-ui, sans-serif'; ctx.textAlign = 'center'; for (let i = 0; i < 4; i++) ctx.fillText('↓', w.tx, 400 + i * 90 + (k * 60) % 30); },
-  fire(w, s, L) { L.eff.push({ kind: 'dive', t: 0, dur: 2.0, tx: w.tx, landed: false }); L.diving = true; },
-  upd(e, s, L, dt) { L.diving = true; const P = 0.36, HOLD = 0.7, bottom = 420;
-    if (e.t < P) { const u = e.t / P; L.oy = -40 + (bottom + 40) * u * u; L.sc = 1.08 + 0.3 * u; }
-    else if (e.t < HOLD) { L.oy = bottom; L.sc = 1.38; }
-    else { const u = smooth01((e.t - HOLD) / 1.2); L.oy = bottom * (1 - u); L.sc = 1.38 - 0.38 * u; }
-    L.ox += ((e.tx - L.dx) - L.ox) * Math.min(1, dt * 12);
-    if (e.t > P * 0.8 && e.t < HOLD && Math.abs(s.px - (L.dx + L.ox)) < 78 + s.r * 0.8) lairHurt(3);
-    if (!e.landed && e.t >= P) { e.landed = true; lairBoom(e.tx, s.py, 0.9);
-      for (const sg of [-1, 1]) L.eff.push({ kind: 'patch', t: 0, x: clamp(e.tx + sg * 190, 30, W - 30), y: s.py - 6, r: 26, dur: 2.2 });
-      L.eff.push({ kind: 'shock', t: 0, x: e.tx, y: s.py, dur: 0.7 }); } } };
-ATK.shock = { draw(e) { const k = e.t / e.dur; ctx.save(); ctx.strokeStyle = `rgba(255,200,120,${1 - k})`; ctx.lineWidth = 6 * (1 - k) + 1; ctx.beginPath(); ctx.ellipse(e.x, e.y, 20 + k * 260, (20 + k * 260) * 0.35, 0, 0, TAU); ctx.stroke(); ctx.restore(); } };
-
-// --- tail lash: the tail whips down the screen twice, each time with a pocket in a different place
-ATK.tail = { name: 'Tail lash', sub: 'two sweeps: use the pockets', dur: 1.15, heavy: true, span: 3.2, cdAdd: 1.2,
-  init(w, s, L) { w.p1 = clamp(s.px + (Math.random() - .5) * 220, 80, W - 80); let d = (Math.random() < .5 ? -1 : 1) * (190 + Math.random() * 60); w.p2 = w.p1 + d; if (w.p2 < 80 || w.p2 > W - 80) w.p2 = w.p1 - d; w.p2 = clamp(w.p2, 80, W - 80); },
-  tell(w, s) { const k = w.t / w.dur; dangerBox(0, 330, W, 380, k); for (const [i, p] of [[1, w.p1], [2, w.p2]]) {
-      safeBox(p - 54, 350 + i * 0, 108, 340, k); ctx.fillStyle = 'rgba(190,255,210,.9)'; ctx.font = '700 18px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(i), p, 372 + i * 0); }
-    ctx.fillStyle = 'rgba(255,200,170,.8)'; ctx.font = '600 13px system-ui, sans-serif'; ctx.fillText('1st', w.p1, 700); ctx.fillText('2nd', w.p2, 700); },
-  fire(w, s, L) { L.eff.push({ kind: 'tail', t: 0, dur: 2.0, sweeps: [{ p: w.p1, t0: 0, tilt: 70 }, { p: w.p2, t0: 0.85, tilt: -70 }], T: 0.8 }); },
-  upd(e, s, L) { for (const sw of e.sweeps) { const u = (e.t - sw.t0) / e.T; if (u < 0 || u > 1) continue; const yc = 250 + 560 * u, yb = yc + sw.tilt * (s.px - W / 2) / (W / 2);
-      if (Math.abs(s.py - yb) < 30 + s.r * 0.8 && Math.abs(s.px - sw.p) > 54) lairHurt(3); } },
-  draw(e, s, t) { for (const [si, sw] of e.sweeps.entries()) { const u = (e.t - sw.t0) / e.T; if (u < 0 || u > 1.05) continue; const yc = 250 + 560 * u, from = si % 2 ? 1 : -1;
-      for (const [x0, x1] of [[-10, sw.p - 54], [sw.p + 54, W + 10]]) { if (x1 - x0 < 4) continue;
-        const ya = yc + sw.tilt * (x0 - W / 2) / (W / 2), yb = yc + sw.tilt * (x1 - W / 2) / (W / 2);
-        ctx.save(); const g = ctx.createLinearGradient(0, Math.min(ya, yb) - 34, 0, Math.max(ya, yb) + 34); g.addColorStop(0, '#1c0a0e'); g.addColorStop(.45, '#6a1a18'); g.addColorStop(.7, '#c0481c'); g.addColorStop(1, '#ff9a30');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x0, ya - 30); ctx.lineTo(x1, yb - 30); ctx.lineTo(x1, yb + 30); ctx.lineTo(x0, ya + 30); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#2a0c10'; ctx.lineWidth = 3; ctx.stroke();
-        ctx.fillStyle = '#d9c9a5'; for (let x = x0 + 8; x < x1 - 4; x += 26) { const y = ya + (yb - ya) * (x - x0) / (x1 - x0) - 30; ctx.beginPath(); ctx.moveTo(x - 8, y + 2); ctx.lineTo(x, y - 18); ctx.lineTo(x + 8, y + 2); ctx.closePath(); ctx.fill(); }
-        ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(255,180,70,.5)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, ya + 26); ctx.lineTo(x1, yb + 26); ctx.stroke(); ctx.restore(); } } } };
-
-// --- inferno: lava walls close in from both sides, the screen burns
-ATK.inferno = { name: 'INFERNO', sub: 'the safe lane shrinks', dur: 1.3, heavy: true, span: 6.0, cdAdd: 2.5,
-  tell(w, s, t, L) { const k = w.t / w.dur; ctx.fillStyle = `rgba(255,40,10,${0.12 * k})`; ctx.fillRect(0, 0, W, H);
-    const wd = 120 * k; ctx.fillStyle = `rgba(255,80,20,${0.2 + 0.3 * k})`; ctx.fillRect(0, 0, 8, H); ctx.fillRect(W - 8, 0, 8, H); dangerBox(0, 200, wd, H - 200, k); dangerBox(W - wd, 200, wd, H - 200, k); safeBox(wd, 300, W - 2 * wd, H - 300, k); },
-  fire(w, s, L) { L.eff.push({ kind: 'inferno', t: 0, dur: 6.2, max: lairStage(L) >= 5 ? 128 : 108 }); },
-  upd(e, s, L) { const wd = e.max * smooth01(e.t / 1.3) * smooth01((e.dur - e.t) / 0.9); e.wd = wd; L.inferno = e.t / e.dur; if (wd > 6 && (s.px - s.r * 0.8 < wd || s.px + s.r * 0.8 > W - wd)) lairHurt(2); },
-  draw(e, s, t) { const wd = e.wd || 0; if (wd < 2) return; ctx.save();
-    for (const sg of [-1, 1]) { const x0 = sg < 0 ? 0 : W; const g = ctx.createLinearGradient(x0, 0, x0 + sg * wd, 0); g.addColorStop(0, '#2a0600'); g.addColorStop(.35, '#a02a08'); g.addColorStop(.8, '#ff7a1a'); g.addColorStop(1, 'rgba(255,200,80,.9)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x0, 0); for (let y = 0; y <= H; y += 20) ctx.lineTo(x0 + sg * (wd + Math.sin(y * 0.05 + t * 6 + sg) * 7), y); ctx.lineTo(x0, H); ctx.closePath(); ctx.fill();
-      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,140,40,.25)'; ctx.fillRect(sg < 0 ? wd - 30 : W - wd, 0, 30, H); ctx.globalCompositeOperation = 'source-over'; }
-    ctx.restore(); } };
-
-let DRG = null;
-function dragonSprites() {                               // cached scale tiles + seeded crack/scar layouts (built once, lazily)
-  if (DRG) return DRG;
-  const rn = mk(90210);
-  const tile = (S, pitch, top, bot, edge, hi) => {
-    const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
-    g.fillStyle = bot; g.fillRect(0, 0, S, S);
-    const n = S / pitch;
-    for (let r = -1; r <= n * 2; r++) for (let q = -1; q <= n; q++) {
-      const cx = q * pitch + (r & 1) * pitch / 2, cy = r * pitch * 0.5, rad = pitch * 0.62;
-      const gr = g.createRadialGradient(cx - rad * .2, cy - rad * .5, 0, cx, cy, rad * 1.1); gr.addColorStop(0, top); gr.addColorStop(1, bot);
-      g.beginPath(); g.ellipse(cx, cy, rad * .92, rad * 0.8, 0, 0, TAU); g.fillStyle = gr; g.fill(); g.strokeStyle = edge; g.lineWidth = 1.2; g.stroke();
-      g.strokeStyle = hi; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, rad * 0.62, Math.PI * 1.1, Math.PI * 1.85); g.stroke();
-    }
-    return c;
-  };
-  const body = tile(96, 12, '#7a2420', '#240608', 'rgba(8,0,2,.75)', 'rgba(255,130,80,.35)');
-  const hide = tile(96, 8, '#8a2c24', '#2c080a', 'rgba(8,0,2,.75)', 'rgba(255,150,90,.38)');
-  const plates = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 14; const g = c.getContext('2d'); g.fillStyle = '#7a3a22'; g.fillRect(0, 0, 64, 14);
-    for (let i = 0; i < 2; i++) { const gr = g.createLinearGradient(0, 0, 0, 14); gr.addColorStop(0, '#d89a58'); gr.addColorStop(1, '#8a4a2a'); g.fillStyle = gr; g.beginPath(); g.roundRect(i * 32 + 1, 1, 30, 12, 5); g.fill(); g.strokeStyle = 'rgba(40,10,5,.6)'; g.stroke(); } return c; })();
-  // cracks: seeded random walks outward from the heart-stone, in dragon-local coordinates
-  const cracks = [];
-  for (let i = 0; i < 11; i++) {
-    let a = i / 11 * TAU + rn() * 0.4, x = Math.cos(a) * 24, y = Math.sin(a) * 24, len = 34 + rn() * 70; const pts = [[x, y]]; const br = [];
-    for (let d = 0; d < len; d += 9) { a += (rn() - .5) * 1.0; x += Math.cos(a) * 9; y += Math.sin(a) * 9; if (Math.abs(x) > 50) { x = Math.sign(x) * 50; a = Math.PI - a; } y = clamp(y, -100, 74); pts.push([x, y]);
-      if (rn() < 0.18 && pts.length > 2) br.push([x, y, a + (rn() < .5 ? 1.1 : -1.1), 14 + rn() * 22]); }
-    cracks.push({ pts, br });
+// ================= the dragon fight's picture =================
+// Built to be cheap on the graphics chip: the dragon and the ship are painted once; every frame is only drawImage and flat fills.
+let bossArt = null, shipArt = null;
+function paintDragon() {                                 // a 460 x 260 picture, heart-stone at (230, 105), painted once
+  const c = document.createElement('canvas'); c.width = 460; c.height = 260;
+  const g = c.getContext('2d'); g.translate(230, 105); g.lineJoin = 'round'; g.lineCap = 'round';
+  const path = pts => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); };
+  const shape = (pts, fill, line = '#140306', w = 3) => { path(pts); g.fillStyle = fill; g.fill(); g.strokeStyle = line; g.lineWidth = w; g.stroke(); };
+  const rad = (x, y, r, stops) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); stops.forEach((col, i) => gr.addColorStop(i / (stops.length - 1), col)); return gr; };
+  for (const sg of [-1, 1]) {                            // wings
+    g.save(); g.scale(sg, 1);
+    shape([[30, -30], [92, -82], [150, -100], [222, -86], [196, -58], [210, -20], [168, -34], [164, 14], [126, -10], [106, 40], [78, 4], [40, 30]], rad(30, -20, 200, ['#a8341c', '#641019', '#2c050c']));
+    g.strokeStyle = '#d3ae86'; g.lineWidth = 6; g.beginPath(); g.moveTo(30, -30); g.lineTo(92, -82); g.lineTo(150, -100); g.stroke();
+    g.lineWidth = 2.5; for (const [x, y] of [[222, -86], [210, -20], [164, 14], [106, 40]]) { g.beginPath(); g.moveTo(150, -100); g.quadraticCurveTo((150 + x) / 2 + 6, (y - 100) / 2 - 6, x, y); g.stroke(); }
+    shape([[146, -100], [158, -105], [158, -90]], '#ecdcb8', '#140306', 1.5);
+    g.restore();
   }
-  const headCracks = [[[-30, 84], [-22, 96], [-26, 108]], [[30, 84], [24, 100], [28, 112]], [[0, 74], [-4, 92], [2, 104]], [[-14, 120], [-10, 134]], [[14, 118], [10, 132]]];
-  const scars = [[[-28, -30], [-6, 12]], [[22, -50], [38, -8]], [[-40, 30], [-18, 52]], [[10, 40], [30, 66]], [[-34, -70], [-20, -44]], [[30, 6], [48, 26]], [[-10, -90], [8, -64]], [[-26, 88], [-12, 118]]];
-  return DRG = { body, hide, plates, cracks, headCracks, scars, pat: {}, };
+  shape([[-12, -58], [0, -100], [12, -58]], '#5a1412');   // tail tip rising behind
+  shape([[0, -84], [32, -66], [56, -30], [56, 10], [36, 46], [0, 60], [-36, 46], [-56, 10], [-56, -30], [-32, -66]], rad(-14, -26, 100, ['#a8382a', '#6a1a18', '#24060a']), '#140306', 4);
+  g.strokeStyle = 'rgba(255,150,90,.4)'; g.lineWidth = 1.5;
+  for (let row = 0; row < 6; row++) for (let i = -3; i <= 3; i++) { const x = i * 15 + (row % 2) * 7, y = -58 + row * 17; if (Math.hypot(x / 52, y / 72) < 0.9) { g.beginPath(); g.arc(x, y, 7, 0.3, Math.PI - 0.3); g.stroke(); } }
+  for (const sg of [-1, 1]) {                            // claws
+    g.save(); g.scale(sg, 1);
+    g.strokeStyle = '#4a1012'; g.lineWidth = 17; g.beginPath(); g.moveTo(40, 14); g.lineTo(76, 34); g.lineTo(80, 62); g.stroke();
+    for (const dx of [-10, 0, 10]) shape([[76 + dx, 62], [84 + dx, 62], [80 + dx * 1.5, 84]], '#e4d2ae', '#140306', 1.5);
+    g.restore();
+  }
+  g.fillStyle = rad(0, 0, 52, ['rgba(255,190,80,.95)', 'rgba(255,90,20,.55)', 'rgba(255,40,0,0)']); g.beginPath(); g.arc(0, 0, 52, 0, TAU); g.fill();
+  const stone = []; for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, r = i % 2 ? 22 : 30; stone.push([Math.cos(a) * r, Math.sin(a) * r]); }
+  shape(stone, '#1c080a', '#ff7a32', 2);
+  g.fillStyle = rad(-4, -5, 22, ['#fff3c8', '#ffc840', '#ff5a14', '#8c1006']); g.beginPath(); g.arc(0, 0, 18, 0, TAU); g.fill();
+  for (const sg of [-1, 1]) {                            // horns and cheek spines
+    g.save(); g.scale(sg, 1);
+    shape([[18, 58], [44, 44], [66, 12], [76, 14], [62, 52], [34, 78]], '#dcc7a0', '#1a0a0a', 2);
+    for (const [y, x] of [[88, 52], [102, 48]]) shape([[28, y - 7], [x, y + 2], [28, y + 6]], '#d9c4a0', '#140306', 1.5);
+    g.restore();
+  }
+  shape([[0, 40], [24, 48], [38, 68], [36, 90], [24, 104], [16, 126], [0, 134], [-16, 126], [-24, 104], [-36, 90], [-38, 68], [-24, 48]], rad(-10, 66, 76, ['#b4432e', '#72201c', '#30090c']), '#140306', 4);
+  g.strokeStyle = 'rgba(10,0,2,.55)'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, 50); g.lineTo(0, 112); g.stroke();
+  for (const sg of [-1, 1]) {                            // brows, eyes, nostrils, upper teeth
+    g.save(); g.scale(sg, 1);
+    g.fillStyle = '#0a0204'; g.beginPath(); g.ellipse(20, 80, 12, 6, 0.5, 0, TAU); g.fill();
+    g.fillStyle = '#ffc61a'; g.beginPath(); g.ellipse(20, 80, 9.5, 4, 0.5, 0, TAU); g.fill();
+    g.fillStyle = '#100000'; g.beginPath(); g.ellipse(20, 80, 1.8, 4, 0.5, 0, TAU); g.fill();
+    shape([[6, 77], [15, 68], [36, 68], [34, 77], [22, 73]], '#3a0b0e', 'rgba(255,150,100,.6)', 1);
+    g.fillStyle = '#050102'; g.beginPath(); g.ellipse(7, 122, 2.2, 3.6, 0.5, 0, TAU); g.fill();
+    for (const [x, h] of [[13, 9], [6, 6]]) shape([[x - 3, 128], [x + 3, 128], [x, 128 + h]], '#efe2c4', '#140306', 1);
+    g.restore();
+  }
+  return c;
+}
+function paintShip() {                                   // the ship with its glow, painted once per build
+  const R = build.r, c = document.createElement('canvas'); c.width = c.height = 96;
+  const g = c.getContext('2d'); g.translate(48, 48);
+  const disc = (r, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); };
+  g.globalAlpha = 0.5; const glow = g.createRadialGradient(0, 0, R * .6, 0, 0, R + 22); glow.addColorStop(0, build.glow); glow.addColorStop(1, 'rgba(0,0,0,0)'); disc(R + 22, glow); g.globalAlpha = 1;
+  disc(R, build.core);
+  const sh = g.createRadialGradient(-R * .35, -R * .4, R * .05, 0, 0, R); sh.addColorStop(0, 'rgba(255,255,255,.95)'); sh.addColorStop(.35, 'rgba(255,255,255,.12)'); sh.addColorStop(1, 'rgba(0,10,40,.45)'); disc(R, sh);
+  g.strokeStyle = 'rgba(0,25,55,.75)'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.stroke();
+  g.strokeStyle = build.glow; g.lineWidth = 1.4; g.beginPath(); g.arc(0, 0, R + 4, 0, TAU); g.stroke();
+  return { id: build.id, c };
 }
 
-function curvePath(pts, close) {                         // smooth path through midpoints of a polygon (quadratic corners)
-  const n = pts.length, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  ctx.beginPath();
-  if (close) {
-    const m0 = mid(pts[n - 1], pts[0]); ctx.moveTo(m0[0], m0[1]);
-    for (let i = 0; i < n; i++) { const m = mid(pts[i], pts[(i + 1) % n]); ctx.quadraticCurveTo(pts[i][0], pts[i][1], m[0], m[1]); }
-    ctx.closePath();
-  } else { ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < n - 1; i++) { const m = mid(pts[i], pts[i + 1]); ctx.quadraticCurveTo(pts[i][0], pts[i][1], m[0], m[1]); } ctx.lineTo(pts[n - 1][0], pts[n - 1][1]); }
+const flat = (pts, fill) => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
+function outline(w, col) { ctx.lineWidth = w + 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.stroke(); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.stroke(); }
+function label(text, x, y, size, col) {
+  ctx.font = '800 ' + size + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(text, x, y); ctx.fillStyle = col; ctx.fillText(text, x, y);
+}
+function safeZone(x0, x1, text) {                        // green "stand here"
+  const y = state.py - 34; ctx.fillStyle = 'rgba(60,230,130,.2)'; ctx.fillRect(x0, y, x1 - x0, 68);
+  ctx.beginPath(); ctx.rect(x0, y, x1 - x0, 68); ctx.setLineDash([9, 7]); outline(3, '#8dffb8'); ctx.setLineDash([]);
+  label(text, (x0 + x1) / 2, y - 8, 14, '#b8ffd2');
 }
 
-function dragonPattern(which) { const D = dragonSprites(); return D.pat[which] || (D.pat[which] = ctx.createPattern(D[which], 'repeat')); }
+function drawDragon(s, L) {
+  const wp = weakPos(L), fall = s.win ? s.winT : 0, x = wp.x, y = wp.y + fall * 45;
+  ctx.save(); ctx.globalAlpha = Math.max(0, 1 - fall / 2.6);
+  ctx.translate(x, y); ctx.rotate(Math.sin(L.clock * 0.9) * 0.03 + fall * 0.05);
+  ctx.drawImage(bossArt || (bossArt = paintDragon()), -230, -105);
+  const open = L.jaw * 16;                                // the only moving parts: the jaw and the eyes
+  if (L.jaw > 0.25) { ctx.fillStyle = '#ff8a22'; ctx.beginPath(); ctx.ellipse(0, 135 + open * 0.4, 14, 2 + open * 0.55, 0, 0, TAU); ctx.fill(); }
+  flat([[-20, 122 + open], [-12, 138 + open], [0, 143 + open], [12, 138 + open], [20, 122 + open], [8, 134 + open], [-8, 134 + open]], '#5a1614');
+  ctx.strokeStyle = '#140306'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.globalAlpha *= L.atk || L.roar ? 0.85 : 0.25 + 0.15 * Math.sin(L.clock * 3); ctx.fillStyle = L.atk && L.atk.type === 'black' ? '#ff2a5a' : '#ffe27a';
+  for (const sg of [-1, 1]) { ctx.beginPath(); ctx.ellipse(20 * sg, 80, 11, 5, 0.5 * sg, 0, TAU); ctx.fill(); }
+  ctx.restore();
+  if (L.roar && !s.win) for (let i = 0; i < 3; i++) {      // the roar
+    const u = (L.roar.t * 0.9 + i / 3) % 1; ctx.strokeStyle = `rgba(255,170,90,${0.4 * (1 - u)})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(x, y + 135, 30 + u * 220, (30 + u * 220) * 0.4, 0, 0, TAU); ctx.stroke();
+  }
+}
 
-function drawFireball(f, t) {
-  const r = f.r, sp = Math.hypot(f.vx, f.vy) || 1, ux = f.vx / sp, uy = f.vy / sp, fl = 1 + 0.08 * Math.sin(t * 30 + f.age * 9 + f.x);
+function drawAttack(s, L) {
+  const a = L.atk; if (!a) return;
+  const warn = a.t < a.tell, k = clamp(a.t / a.tell, 0, 1), live = !warn && a.t <= a.tell + a.act, py = s.py, m = lairMouth(L);
   ctx.save();
-  if (f.kind === 'black') {                              // a hole in the light, ringed with red
-    ctx.globalCompositeOperation = 'lighter'; let g = ctx.createRadialGradient(f.x, f.y, r * 0.4, f.x, f.y, r * 4); g.addColorStop(0, 'rgba(255,20,50,.7)'); g.addColorStop(1, 'rgba(255,0,30,0)'); ctx.fillStyle = g; circ(f.x, f.y, r * 4); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = 'rgba(255,40,70,.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(f.x, f.y - r); ctx.lineTo(f.x + Math.sin(t * 40) * 3, f.y - r - 44); ctx.stroke();
-    ctx.fillStyle = '#000'; ctx.strokeStyle = '#ff2a4a'; ctx.lineWidth = 2.5; circ(f.x, f.y, r); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,60,90,.9)'; circ(f.x - r * .3, f.y - r * .3, r * .22); ctx.fill();
-  } else if (f.kind === 'wisp') {                        // a living spark: pale core, trailing curl, shrinks as it burns out
-    const k = clamp((f.life - f.age) / 1.4, 0.35, 1), rr = r * k; ctx.globalCompositeOperation = 'lighter';
-    for (let i = 4; i >= 1; i--) { const o = i * rr * 0.8, wob = Math.sin(t * 9 + i * 1.7 + f.x) * rr * .5; const x = f.x - ux * o - uy * wob, y = f.y - uy * o + ux * wob;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, rr * (1.3 - i * .15)); g.addColorStop(0, `rgba(255,200,90,${.5 - i * .08})`); g.addColorStop(1, 'rgba(255,60,10,0)'); ctx.fillStyle = g; circ(x, y, rr * 1.3); ctx.fill(); }
-    let g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, rr * 2.4); g.addColorStop(0, 'rgba(255,255,230,.95)'); g.addColorStop(.25, 'rgba(255,230,120,.85)'); g.addColorStop(.6, 'rgba(255,120,30,.35)'); g.addColorStop(1, 'rgba(255,60,10,0)');
-    ctx.fillStyle = g; circ(f.x, f.y, rr * 2.4); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = `rgba(255,255,255,${.5 * k})`; ctx.lineWidth = 1.5; circ(f.x, f.y, rr * 0.9); ctx.stroke();
-  } else {
-    ctx.globalCompositeOperation = 'lighter';
-    const tl = r * (sp > 120 ? 3.4 : 1.6);                // comet tail
-    const tg = ctx.createLinearGradient(f.x, f.y, f.x - ux * tl, f.y - uy * tl); tg.addColorStop(0, 'rgba(255,150,40,.7)'); tg.addColorStop(1, 'rgba(255,50,10,0)');
-    ctx.fillStyle = tg; ctx.beginPath(); ctx.moveTo(f.x - uy * r * .85, f.y + ux * r * .85); ctx.lineTo(f.x - ux * tl, f.y - uy * tl); ctx.lineTo(f.x + uy * r * .85, f.y - ux * r * .85); ctx.closePath(); ctx.fill();
-    let g = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, r * 2.3 * fl); g.addColorStop(0, 'rgba(255,230,150,.55)'); g.addColorStop(1, 'rgba(255,60,10,0)'); ctx.fillStyle = g; circ(f.x, f.y, r * 2.3 * fl); ctx.fill();
-    g = ctx.createRadialGradient(f.x - r * .2, f.y - r * .2, 0, f.x, f.y, r * 1.1 * fl); g.addColorStop(0, '#fffbe0'); g.addColorStop(.4, '#ffc040'); g.addColorStop(.8, '#ff5a14'); g.addColorStop(1, 'rgba(200,20,0,.5)');
-    ctx.fillStyle = g; circ(f.x, f.y, r * 1.1 * fl); ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawBeamFx(e, s, t) {
-  const L = s.lair, m = lairMouth(L), a = clamp((e.t - 0.28) / 0.12, 0, 1) * clamp((e.dur - e.t) / 0.25, 0, 1);
-  if (a <= 0) return;
-  for (const b of e.beams) {
-    const bx = ATK.beam.beamX(e, b), ang = Math.atan2(bx - m.x, s.py - m.y), dx = Math.sin(ang), dy = Math.cos(ang), D = 700;
-    ctx.save(); ctx.globalAlpha = a; ctx.globalCompositeOperation = 'lighter'; ctx.translate(m.x, m.y); ctx.rotate(-ang);   // local +y = along the beam
-    for (const [half, col] of [[0.125, 'rgba(255,50,10,.28)'], [0.095, 'rgba(255,120,20,.4)'], [0.06, 'rgba(255,200,80,.6)'], [0.028, 'rgba(255,250,220,.9)']]) {
-      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-8 * half * 8, 0);
-      for (let i = 0; i <= 12; i++) { const y = D * i / 12, w = D * half * (i / 12) + 6 + Math.sin(t * 22 + i * 1.7 + half * 90) * 5 * (i / 12); ctx.lineTo(w, y); }
-      for (let i = 12; i >= 0; i--) { const y = D * i / 12, w = D * half * (i / 12) + 6 + Math.sin(t * 19 + i * 2.3 + half * 70) * 5 * (i / 12); ctx.lineTo(-w, y); }
-      ctx.closePath(); ctx.fill();
+  if (a.type === 'spread') {
+    if (warn) {
+      for (const X of a.xs) {
+        ctx.beginPath(); ctx.moveTo(a.from.x, a.from.y); ctx.lineTo(X, py); ctx.setLineDash([4, 12]); ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(255,170,90,${0.2 + 0.3 * k})`; ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = `rgba(255,50,20,${0.3 + 0.35 * k})`; ctx.beginPath(); ctx.ellipse(X, py, 17, 12, 0, 0, TAU); ctx.fill(); outline(2, '#ffb060');
+      }
+      for (const g of a.gaps) safeZone(g - 36, g + 36, 'GAP');
+    } else if (a.t <= a.tell + a.act * 1.2) for (const X of a.xs) {
+      const f = spreadAt(a, X);
+      for (const [r, col] of [[15, '#b81f08'], [11, '#ff7a14'], [6, '#ffc94a']]) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, TAU); ctx.fill(); }
     }
-    for (let i = 0; i < 14; i++) { const u = ((t * 1.8 + i * 0.071) % 1), y = 40 + u * 640, x = Math.sin(i * 12.9 + Math.floor(t * 1.8 + i * .071) * 7) * D * 0.07 * u;   // sparks along the beam
-      ctx.fillStyle = `rgba(255,${200 - 80 * u | 0},80,${1 - u})`; circ(x, y, 2 + 2 * (1 - u)); ctx.fill(); }
-    ctx.restore();
-    const hx = m.x + dx / dy * (s.py - m.y), hg = ctx.createRadialGradient(hx, s.py, 4, hx, s.py, 70);   // scorch where it meets the ship's line
-    ctx.save(); ctx.globalAlpha = a; ctx.globalCompositeOperation = 'lighter'; hg.addColorStop(0, 'rgba(255,230,160,.9)'); hg.addColorStop(.5, 'rgba(255,100,20,.5)'); hg.addColorStop(1, 'rgba(255,40,0,0)');
-    ctx.fillStyle = hg; ctx.beginPath(); ctx.ellipse(hx, s.py + 8, 70, 38, 0, 0, TAU); ctx.fill(); ctx.restore();
+  } else if (a.type === 'pools') {
+    if (a.t <= a.tell + a.act) for (const x of a.xs) {
+      ctx.fillStyle = warn ? 'rgba(120,20,0,.55)' : '#c9340a'; ctx.beginPath(); ctx.ellipse(x, py, POOL_R, 30, 0, 0, TAU); ctx.fill();
+      if (warn) { ctx.setLineDash([10, 6]); outline(3, '#ffa040'); ctx.setLineDash([]); ctx.fillStyle = 'rgba(255,120,20,.65)'; ctx.beginPath(); ctx.ellipse(x, py, POOL_R * k, 30 * k, 0, 0, TAU); ctx.fill(); label('!', x, py - 40, 24, '#ffe0a0'); }
+      else {
+        outline(3, '#ff9a20');
+        for (let i = -2; i <= 2; i++) { const fx = x + i * 19, h = 70 - Math.abs(i) * 16 + 10 * Math.sin(a.t * 25 + i * 2);
+          flat([[fx - 12, py + 8], [fx, py - h], [fx + 12, py + 8]], '#ff6a12'); flat([[fx - 6, py + 8], [fx, py - h * 0.55], [fx + 6, py + 8]], '#ffb52a'); }
+      }
+    }
+  } else if (a.type === 'breath') {
+    const d = a.dir, edge = v => d > 0 ? v : W - v, far = edge(SWEEP + 30);
+    if (warn) {
+      ctx.fillStyle = `rgba(255,50,10,${0.14 + 0.14 * k})`; ctx.fillRect(Math.min(edge(0), far), 430, SWEEP + 30, H - 430);
+      ctx.beginPath(); ctx.moveTo(far, 430); ctx.lineTo(far, H); outline(3, '#ff8040');
+      for (let i = 0; i < 3; i++) { const x = edge(40 + i * 80 + (a.t * 90) % 40); ctx.beginPath(); ctx.moveTo(x - 12 * d, py - 118); ctx.lineTo(x + 8 * d, py - 98); ctx.lineTo(x - 12 * d, py - 78); outline(5, '#ffb060'); }
+      const s0 = edge(SWEEP + 40), s1 = edge(W - 4); safeZone(Math.min(s0, s1), Math.max(s0, s1), 'SAFE');
+    } else if (live) {
+      const bx = sweepX(a);
+      flat([[m.x - 10, m.y + 10], [m.x + 10, m.y + 10], [bx + 32, py + 30], [bx - 32, py + 30]], 'rgba(230,60,10,.8)');
+      flat([[m.x - 4, m.y + 10], [m.x + 4, m.y + 10], [bx + 16, py + 30], [bx - 16, py + 30]], 'rgba(255,160,30,.9)');
+      ctx.fillStyle = '#ff9a20'; ctx.beginPath(); ctx.ellipse(bx, py + 20, 32, 18, 0, 0, TAU); ctx.fill();
+    }
+  } else {
+    const x0 = a.x - BLACK_HALF, w = BLACK_HALF * 2, top = 430;
+    if (warn) {
+      ctx.fillStyle = 'rgba(10,0,16,.6)'; ctx.fillRect(x0, top, w, H - top);
+      ctx.fillStyle = 'rgba(200,0,70,.4)'; ctx.fillRect(x0, H - (H - top) * k, w, (H - top) * k);
+      ctx.beginPath(); ctx.rect(x0, top, w, H - top + 8); ctx.setLineDash([14, 8]); outline(4, '#ff2a6a'); ctx.setLineDash([]);
+      label(a.x < W / 2 ? 'MOVE \u2192' : '\u2190 MOVE', a.x, 520, 18, '#fff');
+    } else if (live) {
+      ctx.fillStyle = '#08000d'; ctx.fillRect(x0, top, w, H - top);
+      ctx.beginPath(); ctx.rect(x0, top, w, H - top + 8); outline(4, '#c0104a');
+      for (let i = 0; i < 9; i++) { const fx = x0 + 15 + (i % 3) * 50, fy = H - ((a.t * 620 + i * 57) % (H - top - 40));
+        flat([[fx - 14, fy + 26], [fx, fy - 24], [fx + 14, fy + 26]], '#3a0030'); }
+    }
   }
+  ctx.restore();
+  if (warn) { label(ATTACKS[a.type].name, W / 2, 392, 22, a.type === 'black' ? '#ff6a9a' : '#ffc08a'); label(ATTACKS[a.type].sub, W / 2, 412, 13, '#ffe8d8'); }
 }
 
-function dragonWing(sg, k, t, dmg, hits, layer, hv) {   // one wing, drawn for the right side and mirrored by sg
-  const D = dragonSprites(), S = [42, -42], lift = (layer ? 0.85 : 1);
-  const X = (x) => S[0] + (x - S[0]) * k * lift, Y = (y) => S[1] + (y - S[1]) * (0.88 + 0.12 * k);
-  const P = (x, y) => [X(x), Y(y) + (layer ? 8 : 0)];
-  const el = P(98, -30), wr = P(150, 6), tip = [P(222, -20), P(236, -74), P(214, -126), P(168, -158), P(108, -168)], hip = P(44, -96), sh = P(S[0], S[1]);
-  ctx.save(); ctx.scale(sg, 1);
-  // membrane: scalloped between the finger tips
-  const path = () => { ctx.beginPath(); ctx.moveTo(sh[0], sh[1]); ctx.lineTo(el[0], el[1]); ctx.lineTo(wr[0], wr[1]); ctx.lineTo(tip[0][0], tip[0][1]);
-    let prev = tip[0]; for (let i = 1; i < 5; i++) { const q = tip[i], cx = (prev[0] + q[0]) / 2 - (prev[0] + q[0] - 2 * wr[0]) * 0.12 - 8, cy = (prev[1] + q[1]) / 2 + 22; ctx.quadraticCurveTo(cx, cy, q[0], q[1]); prev = q; }
-    ctx.quadraticCurveTo((prev[0] + hip[0]) / 2 - 6, (prev[1] + hip[1]) / 2 + 16, hip[0], hip[1]); ctx.closePath(); };
-  path();
-  const mg = ctx.createLinearGradient(sh[0], 0, tip[1][0], 0); mg.addColorStop(0, layer ? '#1c0408' : '#2e060c'); mg.addColorStop(.5, layer ? '#340a10' : '#5a1018'); mg.addColorStop(1, layer ? '#4a120f' : '#8a2418');
-  ctx.fillStyle = mg; ctx.fill();
-  ctx.save(); path(); ctx.clip();                          // lava light from below: warm glow in the membrane, deeper near the body
-  ctx.globalCompositeOperation = 'lighter';
-  let gg = ctx.createRadialGradient(sh[0] + 40, -70, 5, sh[0] + 40, -70, 190); gg.addColorStop(0, `rgba(255,110,30,${0.14 + 0.22 * hv})`); gg.addColorStop(1, 'rgba(255,60,10,0)'); ctx.fillStyle = gg; ctx.fillRect(0, -260, 300, 330);
-  ctx.globalCompositeOperation = 'source-over';
-  if (!layer) {                                            // membrane veins: web lines between the fingers
-    ctx.strokeStyle = 'rgba(255,150,90,.20)'; ctx.lineWidth = 1;
-    for (const u of [0.35, 0.6, 0.82]) { ctx.beginPath(); let first = true; for (const q of tip) { const x = wr[0] + (q[0] - wr[0]) * u, y = wr[1] + (q[1] - wr[1]) * u; if (first) { ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y); } ctx.lineTo(hip[0] + (wr[0] - hip[0]) * (1 - u) * .3, hip[1] + (wr[1] - hip[1]) * (1 - u) * .3); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(30,0,6,.35)'; for (const q of tip) { ctx.beginPath(); ctx.moveTo(wr[0], wr[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }
-    for (let i = 0; i < 5; i++) { const q = tip[i]; ctx.strokeStyle = 'rgba(255,170,110,.22)'; ctx.beginPath(); ctx.moveTo(hip[0] + 2, hip[1] + 6 + i * 10); ctx.quadraticCurveTo((hip[0] + q[0]) / 2, (hip[1] + q[1]) / 2 + 14, q[0] - 10, q[1] + 8); ctx.stroke(); }
-    // battle damage: burnt tears with glowing rims
-    const tears = [[[168, -60], [182, -48], [176, -72], [190, -84]], [[142, -116], [158, -104], [150, -128], [168, -134]], [[196, -104], [204, -92], [214, -108], [210, -96]], [[120, -90], [134, -84], [128, -104], [140, -100]]];
-    for (let i = 0; i < Math.min(tears.length, hits + (dmg > 0.55 ? 1 : 0)); i++) { const T = tears[i].map(p => P(p[0], p[1])); ctx.beginPath(); ctx.moveTo(T[0][0], T[0][1]); ctx.lineTo(T[2][0], T[2][1]); ctx.lineTo(T[1][0], T[1][1]); ctx.lineTo(T[3][0], T[3][1]); ctx.closePath();
-      ctx.fillStyle = 'rgba(12,2,4,.9)'; ctx.fill(); ctx.strokeStyle = `rgba(255,${100 + 60 * hv | 0},30,.85)`; ctx.lineWidth = 1.5; ctx.stroke(); }
+function drawArena(s) {                                   // the whole fight: floor, dragon, attack, diamonds, ship
+  const L = s.lair, t = s.t, tex = floorTex('lair'), off = ((s.dist % FT) + FT) % FT;
+  for (let y = off - FT; y < H; y += FT) ctx.drawImage(tex, 0, Math.round(y));
+  ctx.fillStyle = 'rgba(8,2,6,.35)'; ctx.fillRect(0, 0, W, H);    // dim the floor so every warning reads
+  drawAmbient(s);
+  drawDragon(s, L);
+  if (!s.win && !s.over) drawAttack(s, L);
+  for (const c of s.coins) { const r = c.r * 1.55; ctx.drawImage(gemSprite(c.kind), c.x - r, c.y + Math.sin(t * 3 + c.ph) * 1.6 - r, r * 2, r * 2); }
+  for (const b of s.bursts) {
+    const k = b.t / 0.5;
+    ctx.strokeStyle = b.big ? `rgba(255,90,120,${1 - k})` : b.gold ? `rgba(255,220,90,${1 - k})` : `rgba(170,255,255,${1 - k})`;
+    ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(b.x, b.y, 8 + k * (b.big || b.gold ? 70 : 40), 0, TAU); ctx.stroke();
   }
-  ctx.restore();
-  ctx.strokeStyle = 'rgba(16,2,6,.9)'; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; path(); ctx.stroke();
-  // bones
-  const bone = (pts, w0, w1) => { for (const pass of [0, 1]) for (let i = 0; i < pts.length - 1; i++) { const u = i / (pts.length - 1), w = w0 + (w1 - w0) * u;
-      ctx.strokeStyle = pass ? (layer ? '#8a6a52' : '#d6bd98') : '#1c0a0a'; ctx.lineWidth = pass ? w * 0.42 : w + 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(pts[i][0] - (pass ? 1 : 0), pts[i][1] - (pass ? 1 : 0)); ctx.lineTo(pts[i + 1][0] - (pass ? 1 : 0), pts[i + 1][1] - (pass ? 1 : 0)); ctx.stroke(); } };
-  bone([sh, el, wr], 13, 9);
-  for (let i = 0; i < 5; i++) bone([wr, [(wr[0] + tip[i][0]) / 2 + (i - 2) * 1.2, (wr[1] + tip[i][1]) / 2], tip[i]], 6.5 - i * 0.5, 1.6);
-  // thumb claw at the wrist
-  ctx.fillStyle = layer ? '#9a7a60' : '#ecdcb8'; ctx.strokeStyle = '#1c0a0a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(wr[0] - 4, wr[1] + 2); ctx.quadraticCurveTo(wr[0] + 8, wr[1] + 22, wr[0] - 2, wr[1] + 34); ctx.quadraticCurveTo(wr[0] - 6, wr[1] + 18, wr[0] - 12, wr[1] + 6); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.restore();
-  return tip;
-}
-
-function dragonTail(t, hv, en) {                          // a coiling, spined tail behind the body
-  const N = 22, pts = [[0, -98]]; let a = 0, x = 0, y = -98;
-  for (let i = 0; i < N; i++) { const u = i / N; a = Math.sin(t * 1.3 - u * 3.0) * 0.28 * u + 6.4 * Math.pow(u, 1.05) * (en ? 1.05 : 1) + Math.sin(t * 0.7) * 0.12; x += Math.sin(a) * 7.2; y -= Math.cos(a) * 7.2; pts.push([x, y]); }
-  const wAt = i => 22 * Math.pow(1 - i / N, 1.5) + 2.6;
-  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (let i = 0; i < N; i++) { ctx.strokeStyle = '#1a0507'; ctx.lineWidth = wAt(i) + 4; ctx.beginPath(); ctx.moveTo(pts[i][0], pts[i][1]); ctx.lineTo(pts[i + 1][0], pts[i + 1][1]); ctx.stroke(); }
-  ctx.strokeStyle = dragonPattern('hide'); for (let i = 0; i < N; i++) { ctx.lineWidth = wAt(i); ctx.beginPath(); ctx.moveTo(pts[i][0], pts[i][1]); ctx.lineTo(pts[i + 1][0], pts[i + 1][1]); ctx.stroke(); }
-  for (let i = 0; i < N; i++) { ctx.strokeStyle = 'rgba(255,140,80,.22)'; ctx.lineWidth = wAt(i) * 0.28; ctx.beginPath(); ctx.moveTo(pts[i][0] - 2, pts[i][1] - 1); ctx.lineTo(pts[i + 1][0] - 2, pts[i + 1][1] - 1); ctx.stroke(); }
-  for (let i = 1; i < N; i += 1) { const p = pts[i], q = pts[i + 1], an = Math.atan2(q[1] - p[1], q[0] - p[0]), w = wAt(i), sl = 4 + w * 0.5;   // dorsal spikes along the tail
-    ctx.fillStyle = '#d9c5a0'; ctx.strokeStyle = '#1a0507'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p[0] + Math.sin(an) * w * .4, p[1] - Math.cos(an) * w * .4); ctx.lineTo(p[0] + Math.sin(an) * (w * .5 + sl) + Math.cos(an) * 3, p[1] - Math.cos(an) * (w * .5 + sl) + Math.sin(an) * 3); ctx.lineTo(p[0] + Math.cos(an) * 6 + Math.sin(an) * w * .4, p[1] + Math.sin(an) * 6 - Math.cos(an) * w * .4); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-  const e = pts[N], p = pts[N - 1], an = Math.atan2(e[1] - p[1], e[0] - p[0]);        // spade tip, glowing
-  ctx.save(); ctx.translate(e[0], e[1]); ctx.rotate(an); ctx.fillStyle = '#6a1a14'; ctx.strokeStyle = '#1a0507'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(-2, 0); ctx.quadraticCurveTo(10, -16, 30, 0); ctx.quadraticCurveTo(10, 16, -2, 0); ctx.fill(); ctx.stroke();
-  ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(255,${130 + 80 * hv | 0},40,.8)`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(26, 0); ctx.stroke(); ctx.restore();
-  ctx.restore();
-}
-
-function dragonLimb(sg, x0, y0, x1, y1, x2, y2, big) {  // a clawed leg: thigh, shin, foot with three claws
-  ctx.save(); ctx.scale(sg, 1); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (const pass of [0, 1]) { ctx.strokeStyle = pass ? dragonPattern('hide') : '#1a0507'; ctx.lineWidth = pass ? big : big + 4; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-    ctx.lineWidth = pass ? big * 0.75 : big * 0.75 + 4; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
-  ctx.fillStyle = '#e4d2ae'; ctx.strokeStyle = '#1a0507'; ctx.lineWidth = 1.2;
-  for (let i = -1; i <= 1; i++) { const an = Math.atan2(y2 - y1, x2 - x1) + i * 0.42; ctx.beginPath(); ctx.moveTo(x2 + Math.cos(an + 1.57) * 3, y2 + Math.sin(an + 1.57) * 3); ctx.quadraticCurveTo(x2 + Math.cos(an) * 12 + Math.cos(an + 1.2) * 4, y2 + Math.sin(an) * 12 + Math.sin(an + 1.2) * 4, x2 + Math.cos(an) * 20, y2 + Math.sin(an) * 20); ctx.lineTo(x2 + Math.cos(an - 1.57) * 3, y2 + Math.sin(an - 1.57) * 3); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-  ctx.restore();
-}
-
-function dragonHorn(sg, umax, hits, jag) {                // swept-back horn; chipped when damaged
-  const P0 = [24, 80], P1 = [58, 66], P2 = [84, 24];
-  const pt = u => [(1 - u) * (1 - u) * P0[0] + 2 * u * (1 - u) * P1[0] + u * u * P2[0], (1 - u) * (1 - u) * P0[1] + 2 * u * (1 - u) * P1[1] + u * u * P2[1]];
-  const wd = u => 9.5 * (1 - u) + 1.2, L = [], R = [];
-  for (let i = 0; i <= 10; i++) { const u = umax * i / 10, p = pt(u), q = pt(Math.min(1, u + 0.02)), an = Math.atan2(q[1] - p[1], q[0] - p[0]), w = wd(u);
-    L.push([p[0] - Math.sin(an) * w, p[1] + Math.cos(an) * w]); R.push([p[0] + Math.sin(an) * w, p[1] - Math.cos(an) * w]); }
-  ctx.save(); ctx.scale(sg, 1);
-  ctx.beginPath(); ctx.moveTo(L[0][0], L[0][1]); for (const p of L) ctx.lineTo(p[0], p[1]);
-  if (umax < 1) { const e = pt(umax); ctx.lineTo(e[0] + jag * 3, e[1] - 4); ctx.lineTo(e[0] - 1, e[1] - 1); ctx.lineTo(e[0] - jag * 2, e[1] + 3); }
-  for (let i = R.length - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]); ctx.closePath();
-  const g = ctx.createLinearGradient(20, 80, 84, 24); g.addColorStop(0, '#6a5a48'); g.addColorStop(.5, '#d8c4a0'); g.addColorStop(1, '#f0e4c4'); ctx.fillStyle = g; ctx.fill();
-  ctx.strokeStyle = '#1a0a0a'; ctx.lineWidth = 1.8; ctx.stroke();
-  ctx.strokeStyle = 'rgba(70,40,20,.55)'; ctx.lineWidth = 1; for (let i = 2; i < 9; i += 2) { const a = L[i], b = R[i]; if (!a || !b) continue; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
-  ctx.restore();
-}
-
-function drawLairOverlay(s, t) {                          // screen-wide mood: inferno, enrage, the death flash
-  const L = s.lair, en = enragedOf(L);
-  const inf = L.eff.find(e => e.kind === 'inferno');
-  if (inf) { const a = Math.min(1, inf.t / 1.2) * Math.min(1, (inf.dur - inf.t) / 0.8); ctx.fillStyle = `rgba(255,50,10,${0.13 * a + 0.03 * a * Math.sin(t * 8)})`; ctx.fillRect(0, 0, W, H);
-    const g = ctx.createRadialGradient(W / 2, H * .55, 160, W / 2, H * .55, 560); g.addColorStop(0, 'rgba(255,60,0,0)'); g.addColorStop(1, `rgba(200,20,0,${0.4 * a})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
-  if (en && !s.win) { const g = ctx.createRadialGradient(W / 2, H * .5, 220, W / 2, H * .5, 560); g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(1, `rgba(255,20,10,${0.16 + 0.08 * Math.sin(t * 5)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
-  if (L.roar && !s.win) { const a = Math.sin(clamp(L.roar.t / L.roar.dur, 0, 1) * Math.PI) * 0.22; ctx.fillStyle = `rgba(255,80,20,${a})`; ctx.fillRect(0, 0, W, H); }
-  if (s.win) { const u = s.winT, a = u < 2.6 ? 0 : u < 3.1 ? (u - 2.6) / 0.5 : Math.max(0, 1 - (u - 3.1) / 1.0); if (a > 0) { ctx.fillStyle = `rgba(255,245,220,${0.95 * a})`; ctx.fillRect(0, 0, W, H); }
-    if (u < 2.6) { ctx.fillStyle = `rgba(255,160,80,${0.12 * Math.min(1, u / 1.2) * (0.6 + 0.4 * Math.sin(u * 30))})`; ctx.fillRect(0, 0, W, H); } }
-}
-
-function drawDragon(L, t) {
-  const s = state, D = dragonSprites(), dead = s.win, wt = dead ? s.winT : 0, dmg = clamp(1 - L.dragonHp, 0, 1), en = enragedOf(L), st = lairStage(L);
-  const beat = Math.pow(Math.max(0, Math.sin(t * (en ? 5.2 : 3.4))), 6), fade = dead ? clamp(1 - (wt - 3.0) / 0.9, 0, 1) : 1;
-  const hv = clamp(0.2 + 0.8 * dmg + (L.flash > 0 ? 0.5 : 0) + (dead ? Math.min(1, wt / 1.5) : 0) + (L.inferno ? 0.3 : 0), 0, 1.4);
-  const wpos = weakPos(L), rcl = L.recoil * 22, jit = (L.flash > 0 ? L.flash / 0.5 * 7 : 0) + (L.roar ? 4 : 0) + (dead ? 11 * Math.min(1, wt / 0.8) * fade : 0);
-  const cx = wpos.x + (Math.random() - .5) * jit, cy = wpos.y - rcl + Math.sin(t * 1.9) * 3 + (dead ? wt * 5 : 0) + (Math.random() - .5) * jit * 0.7;
-  const sc = L.sc * (1 + 0.012 * Math.sin(t * 1.7)) * (dead ? 1 - 0.06 * Math.min(1, wt / 3) : 1);
-
-  // ---- on the ground: big soft shadow, lava underglow, burning patches
-  if (fade > 0) {
-    ctx.save(); ctx.globalAlpha = fade;
-    for (const [dx, dy, rx, ry, a] of [[38, 120, 150, 120, .5], [-120, 105, 120, 70, .35], [190, 105, 120, 70, .35], [38, 70, 90, 120, .3]]) {
-      const x = cx + dx * sc * 0.9 + 28, y = cy + dy * sc * 0.9 + 30, g = ctx.createRadialGradient(x, y, 0, x, y, rx); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / rx); ctx.translate(-x, -y); ctx.fillStyle = g; ctx.fillRect(x - rx, y - rx, rx * 2, rx * 2); ctx.restore(); }
-    ctx.globalCompositeOperation = 'lighter';
-    const ug = ctx.createRadialGradient(cx, cy + 40, 10, cx, cy + 40, 300); ug.addColorStop(0, `rgba(255,110,30,${0.22 + 0.2 * dmg + 0.1 * beat})`); ug.addColorStop(.5, `rgba(255,60,10,${0.1 + 0.08 * dmg})`); ug.addColorStop(1, 'rgba(255,40,0,0)');
-    ctx.fillStyle = ug; ctx.fillRect(0, 0, W, 520);
-    ctx.restore();
+  if (!s.over) {
+    for (const p of s.trail) { const k = 1 - p.t / 0.45; ctx.globalAlpha = k * 0.35; ctx.fillStyle = build.glow; ctx.beginPath(); ctx.arc(p.x, p.y, s.r * k, 0, TAU); ctx.fill(); }
+    if (!shipArt || shipArt.id !== build.id) shipArt = paintShip();
+    ctx.globalAlpha = s.inv > 0 && Math.floor(s.t * 14) % 2 === 0 ? 0.45 : 1;   // flicker while recovering, never invisible
+    ctx.drawImage(shipArt.c, s.px - 48, s.py - 48);
+    ctx.globalAlpha = 1;
+    if (s.hurt > 0) { ctx.strokeStyle = '#ff2a4a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(s.px, s.py, s.r + 12, 0, TAU); ctx.stroke(); }
   }
-  for (const e of L.eff) { const d = ATK[e.kind]; if (d.layer === 'g' && d.draw) { ctx.save(); d.draw(e, s, t); ctx.restore(); } }
-  if (fade <= 0) return;
-
-  // ---- the dragon
-  ctx.save(); ctx.globalAlpha = fade; ctx.translate(cx, cy); ctx.scale(sc, sc);
-  const flapRaw = Math.sin(t * (en ? 3.4 : 2.5)), wk = L.wingK;
-  const k = clamp(0.8 + 0.2 * flapRaw - 0.34 * wk - (dead ? 0.22 * Math.min(1, wt / 1.5) : 0), 0.38, 1.05);
-  const down = flapRaw < -0.55;                            // downstroke kicks up embers
-  const embers = (x, y, n, sp, seed) => { ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (let j = 0; j < n; j++) { const cyc = t * sp + j / n, c = Math.floor(cyc), u = cyc - c, r1 = Math.sin((c * 12.9898 + j * 78.233 + seed) * 43758.5453) * .5 + .5, r2 = Math.sin((c * 4.1 + j * 9.7 + seed) * 12345.6) * .5 + .5;
-      const px = x + (r1 - .5) * 30 + (r2 - .5) * 90 * u, py = y - u * (50 + 70 * r2) + 25 * u * u; ctx.fillStyle = `rgba(255,${150 + 80 * (1 - u) | 0},50,${(1 - u) * 0.85})`; circ(px, py, 1 + 2 * (1 - u) * r1); ctx.fill(); } ctx.restore(); };
-
-  dragonTail(t, hv, en);
-  // back wings, then front wings
-  for (const sg of [-1, 1]) dragonWing(sg, k * 0.93, t + 0.4, dmg, L.hits, true, hv);
-  const tips = [];
-  for (const sg of [-1, 1]) tips.push(dragonWing(sg, k, t, dmg, L.hits, false, hv));
-  // legs
-  dragonLimb(-1, 36, -62, 58, -46, 70, -24, 11); dragonLimb(1, 36, -62, 58, -46, 70, -24, 11);
-  dragonLimb(-1, 40, 14, 62, 30, 66, 58, 10); dragonLimb(1, 40, 14, 62, 30, 66, 58, 10);
-
-  // torso
-  const tor = [[0, -112], [18, -104], [38, -84], [54, -54], [60, -22], [54, 14], [44, 42], [34, 66], [24, 84], [0, 90], [-24, 84], [-34, 66], [-44, 42], [-54, 14], [-60, -22], [-54, -54], [-38, -84], [-18, -104]];
-  const torsoPath = () => curvePath(tor, true);
-  torsoPath(); ctx.fillStyle = '#1a0507'; ctx.lineWidth = 6; ctx.strokeStyle = '#1a0507'; ctx.stroke(); ctx.fillStyle = dragonPattern('body'); ctx.fill();
-  ctx.save(); torsoPath(); ctx.clip();
-  let sg2 = ctx.createLinearGradient(-60, -70, 60, 50); sg2.addColorStop(0, 'rgba(255,150,100,.22)'); sg2.addColorStop(.45, 'rgba(0,0,0,0)'); sg2.addColorStop(1, 'rgba(0,0,0,.5)'); ctx.fillStyle = sg2; ctx.fillRect(-70, -120, 140, 220);
-  sg2 = ctx.createLinearGradient(-60, 0, 60, 0); sg2.addColorStop(0, 'rgba(0,0,0,.35)'); sg2.addColorStop(.3, 'rgba(0,0,0,0)'); sg2.addColorStop(.7, 'rgba(0,0,0,0)'); sg2.addColorStop(1, 'rgba(0,0,0,.35)'); ctx.fillStyle = sg2; ctx.fillRect(-70, -120, 140, 220);
-  // heat cracks glow through the hide
-  ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-  const hot = dead ? `255,${230 - 30 * Math.sin(wt * 20) | 0},170` : `255,${120 + 80 * hv | 0},40`;
-  for (const [wdt, al] of [[7, 0.10], [3.6, 0.26], [1.5, 0.95]]) {
-    ctx.lineWidth = wdt; ctx.strokeStyle = `rgba(${hot},${al * (0.15 + 0.85 * clamp(hv, 0, 1)) })`;
-    for (const c of D.cracks) { ctx.beginPath(); c.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
-      for (const b of c.br) { ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(b[0] + Math.cos(b[2]) * b[3], b[1] + Math.sin(b[2]) * b[3]); ctx.stroke(); } }
-  }
-  ctx.globalCompositeOperation = 'source-over';
-  const nSc = Math.min(D.scars.length, L.hits * 2 + (dmg > 0.5 ? 1 : 0));                  // battle scars
-  for (let i = 0; i < nSc; i++) { const q = D.scars[i]; ctx.strokeStyle = '#0c0204'; ctx.lineWidth = 3.4; ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); ctx.lineTo(q[1][0], q[1][1]); ctx.stroke(); ctx.strokeStyle = 'rgba(255,150,100,.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q[0][0] + 1.5, q[0][1] + 1); ctx.lineTo(q[1][0] + 1.5, q[1][1] + 1); ctx.stroke(); }
-  ctx.restore();
-  ctx.strokeStyle = 'rgba(255,120,60,.35)'; ctx.lineWidth = 1.3; torsoPath(); ctx.stroke();    // rim light from the lava below
-
-  // spined ridge down the back
-  for (let i = 0; i < 12; i++) { const y = -102 + i * 15, w = 5 + 4.5 * Math.sin(Math.min(1, (i + 1) / 9) * Math.PI * 0.9), hgt = 10 + w * 1.2;
-    ctx.beginPath(); ctx.moveTo(-w, y + 8); ctx.lineTo(0, y - hgt); ctx.lineTo(w, y + 8); ctx.closePath(); ctx.fillStyle = '#1a0507'; ctx.fill();
-    ctx.beginPath(); ctx.moveTo(-w + 1.5, y + 7); ctx.lineTo(0, y - hgt + 3); ctx.lineTo(0, y + 8); ctx.closePath(); ctx.fillStyle = '#e2cfa6'; ctx.fill();
-    ctx.beginPath(); ctx.moveTo(0, y - hgt + 3); ctx.lineTo(w - 1.5, y + 7); ctx.lineTo(0, y + 8); ctx.closePath(); ctx.fillStyle = '#7a5c44'; ctx.fill();
-    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,110,40,${0.25 * hv})`; ctx.fillRect(-w, y + 5, w * 2, 3); ctx.globalCompositeOperation = 'source-over'; }
-
-  for (const sg of [-1, 1]) { ctx.save(); ctx.scale(sg, 1);                                      // shoulder plates and neck collar
-    for (let i = 0; i < 3; i++) { const y = -64 + i * 17, w = 20 - i * 3; ctx.beginPath(); ctx.moveTo(36 + i * 2, y - 8); ctx.quadraticCurveTo(62 + i * 3, y - 6, 64 + i * 2, y + 10); ctx.quadraticCurveTo(48, y + 14, 34, y + 8); ctx.closePath();
-      const pg = ctx.createLinearGradient(36, y - 8, 62, y + 12); pg.addColorStop(0, '#6a2a26'); pg.addColorStop(1, '#1c0608'); ctx.fillStyle = pg; ctx.fill(); ctx.strokeStyle = '#0c0204'; ctx.lineWidth = 1.6; ctx.stroke(); ctx.strokeStyle = 'rgba(255,140,90,.45)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(38 + i * 2, y - 6); ctx.quadraticCurveTo(60 + i * 3, y - 5, 62 + i * 2, y + 6); ctx.stroke();
-      ctx.fillStyle = '#d9c4a0'; ctx.beginPath(); ctx.moveTo(60 + i * 2, y - 2); ctx.lineTo(72 + i * 3, y - 10 - i * 2); ctx.lineTo(65 + i * 2, y + 8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#1a0507'; ctx.stroke(); }
-    for (let i = 0; i < 3; i++) { const y = 58 + i * 7; ctx.beginPath(); ctx.moveTo(-4, y); ctx.quadraticCurveTo(24 + i * 2, y - 8, 36 - i * 3, y + 12); ctx.quadraticCurveTo(22, y + 4, -4, y + 8); ctx.closePath(); ctx.fillStyle = i % 2 ? '#3a0f10' : '#541a18'; ctx.fill(); ctx.strokeStyle = '#0c0204'; ctx.lineWidth = 1.4; ctx.stroke(); }
-    ctx.restore(); }
-  // the heart-stone: the glowing target
-  { const pr = 1 + 0.1 * beat, x = 0, y = 0;
-    ctx.globalCompositeOperation = 'lighter'; let hg = ctx.createRadialGradient(x, y, 6, x, y, 78 * pr); hg.addColorStop(0, `rgba(255,170,60,${0.5 + 0.3 * hv})`); hg.addColorStop(.5, `rgba(255,70,20,${0.18 + 0.2 * hv})`); hg.addColorStop(1, 'rgba(255,40,0,0)'); ctx.fillStyle = hg; circ(x, y, 78 * pr); ctx.fill(); ctx.globalCompositeOperation = 'source-over';
-    ctx.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, r = i % 2 ? 27 : 36; i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath();
-    const og = ctx.createLinearGradient(-30, -30, 30, 30); og.addColorStop(0, '#4a3030'); og.addColorStop(.5, '#140608'); og.addColorStop(1, '#2a1214'); ctx.fillStyle = og; ctx.fill(); ctx.strokeStyle = 'rgba(255,110,50,.8)'; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.fillStyle = '#0a0204'; circ(x, y, 23 * pr); ctx.fill(); ctx.strokeStyle = '#ff6a2a'; ctx.lineWidth = 1.5; ctx.stroke();
-    const sg = ctx.createRadialGradient(x - 4, y - 5, 1, x, y, 20 * pr); sg.addColorStop(0, '#fffbe6'); sg.addColorStop(.25, '#ffd45a'); sg.addColorStop(.6, '#ff6a1a'); sg.addColorStop(1, '#a01408'); ctx.fillStyle = sg; circ(x, y, 20 * pr); ctx.fill();
-    ctx.strokeStyle = 'rgba(120,20,0,.55)'; ctx.lineWidth = 1; ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.3; ctx.moveTo(Math.cos(a) * 20 * pr, Math.sin(a) * 20 * pr); ctx.lineTo(Math.cos(a + 1.05) * 20 * pr, Math.sin(a + 1.05) * 20 * pr); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 20 * pr, Math.sin(a) * 20 * pr); } ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.beginPath(); ctx.ellipse(x - 7, y - 8, 5, 2.6, -0.7, 0, TAU); ctx.fill(); }
-
-  // ---- the head
-  const jaw = clamp(L.jaw + (dead ? 0.9 : 0), 0, 1), jawY = 156 + jaw * 48, brk = en || dead;
-  for (const sg of [-1, 1]) { ctx.save(); ctx.scale(sg, 1);                           // cheek spines
-    for (const [x0, y0, x1, y1] of [[34, 98, 60, 92], [37, 112, 62, 114], [34, 124, 52, 134]]) { ctx.beginPath(); ctx.moveTo(x0, y0 - 5); ctx.lineTo(x1, y1); ctx.lineTo(x0, y0 + 5); ctx.closePath(); ctx.fillStyle = '#d9c4a0'; ctx.fill(); ctx.strokeStyle = '#1a0507'; ctx.lineWidth = 1.4; ctx.stroke(); } ctx.restore(); }
-  dragonHorn(-1, L.hits >= 2 ? 0.7 : 1, L.hits, 1); dragonHorn(1, L.hits >= 4 ? 0.52 : 1, L.hits, -1);
-  { // mouth interior and lower jaw
-    const ih = Math.max(3, (jawY - 156) * 0.5 + 8), iy = 152 + (jawY - 156) * 0.5;
-    const mg = ctx.createLinearGradient(0, 146, 0, jawY + 4); mg.addColorStop(0, '#220404'); mg.addColorStop(.5, `rgb(255,${90 + 100 * jaw | 0},20)`); mg.addColorStop(1, '#ffe08a');
-    ctx.fillStyle = mg; ctx.beginPath(); ctx.ellipse(0, iy, 27, ih, 0, 0, TAU); ctx.fill();
-    const jp = [[-38, 110], [-35, 130 + jaw * 10], [-25, jawY - 12], [-11, jawY + 1], [0, jawY + 6], [11, jawY + 1], [25, jawY - 12], [35, 130 + jaw * 10], [38, 110], [0, 100]];
-    curvePath(jp, true); ctx.lineWidth = 4; ctx.strokeStyle = '#1a0507'; ctx.stroke(); ctx.fillStyle = dragonPattern('hide'); ctx.fill();
-    let jg = ctx.createLinearGradient(0, 108, 0, jawY + 5); jg.addColorStop(0, 'rgba(0,0,0,.4)'); jg.addColorStop(1, 'rgba(255,120,60,.18)'); ctx.fillStyle = jg; curvePath(jp, true); ctx.fill();
-    ctx.fillStyle = '#efe2c4'; ctx.strokeStyle = '#1a0507'; ctx.lineWidth = 1;                // lower teeth point up
-    for (let i = -4; i <= 4; i++) { const x = i * 5.2, h = (Math.abs(i) === 3 ? 12 : 7) + (4 - Math.abs(i)) * 0.4, y = jawY - 10 + Math.abs(x) * 0.42; ctx.beginPath(); ctx.moveTo(x - 2.6, y); ctx.lineTo(x, y - h); ctx.lineTo(x + 2.6, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-    if (jaw > 0.3) { ctx.fillStyle = `rgba(255,70,40,${0.5 * jaw})`; ctx.beginPath(); ctx.ellipse(0, iy + 2, 12, ih * 0.5, 0, 0, TAU); ctx.fill(); }   // tongue
-  }
-  const skull = [[0, 62], [20, 68], [32, 80], [41, 98], [38, 116], [28, 130], [21, 146], [13, 157], [0, 161], [-13, 157], [-21, 146], [-28, 130], [-38, 116], [-41, 98], [-32, 80], [-20, 68]];
-  curvePath(skull, true); ctx.lineWidth = 5; ctx.strokeStyle = '#1a0507'; ctx.stroke(); ctx.fillStyle = dragonPattern('hide'); ctx.fill();
-  ctx.save(); curvePath(skull, true); ctx.clip();
-  let hgd = ctx.createLinearGradient(-38, 66, 38, 150); hgd.addColorStop(0, 'rgba(255,170,120,.26)'); hgd.addColorStop(.5, 'rgba(0,0,0,0)'); hgd.addColorStop(1, 'rgba(0,0,0,.5)'); ctx.fillStyle = hgd; ctx.fillRect(-40, 60, 80, 100);
-  ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-  for (const [wdt, al] of [[4.5, 0.2], [1.5, 0.9]]) { ctx.lineWidth = wdt; ctx.strokeStyle = `rgba(${hot},${al * (0.15 + 0.85 * clamp(hv, 0, 1))})`; for (const c of D.headCracks) { ctx.beginPath(); c.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); } }
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.strokeStyle = 'rgba(8,0,2,.5)'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(0, 72); ctx.lineTo(0, 140); ctx.stroke();                 // snout ridge
-  if (L.hits >= 3) { ctx.strokeStyle = '#0c0204'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-30, 88); ctx.lineTo(-14, 112); ctx.stroke(); ctx.strokeStyle = 'rgba(255,150,100,.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-29, 89); ctx.lineTo(-13, 113); ctx.stroke(); }
-  ctx.restore();
-  for (const sg of [-1, 1]) {                                                           // brow ridges, eyes
-    ctx.save(); ctx.scale(sg, 1);
-    ctx.fillStyle = '#0a0204'; ctx.beginPath(); ctx.ellipse(21, 99, 13.5, 6.4, 0.5, 0, TAU); ctx.fill();
-    ctx.globalCompositeOperation = 'lighter'; const eg = ctx.createRadialGradient(21, 98, 1, 21, 98, 26); eg.addColorStop(0, brk ? 'rgba(255,90,60,.75)' : 'rgba(255,200,60,.65)'); eg.addColorStop(1, 'rgba(255,100,20,0)'); ctx.fillStyle = eg; circ(21, 98, 26); ctx.fill(); ctx.globalCompositeOperation = 'source-over';
-    const ig = ctx.createRadialGradient(19, 96, 1, 21, 98, 11); ig.addColorStop(0, brk ? '#fff0e0' : '#fffbd0'); ig.addColorStop(.5, brk ? '#ff5a2a' : '#ffc61a'); ig.addColorStop(1, brk ? '#a00c0c' : '#e86a10');
-    ctx.fillStyle = ig; ctx.beginPath(); ctx.ellipse(21, 99, 11, 4.6, 0.5, 0, TAU); ctx.fill();
-    const lx = clamp((s.px - cx) / 140, -1, 1) * 4 * sg, ly = clamp((s.py - cy - 100) / 500, 0, 1) * 2.4;   // pupils follow the ship
-    ctx.fillStyle = '#100000'; ctx.beginPath(); ctx.ellipse(21 + lx, 99 + ly * 0.5, 1.9, dead ? 4 : 4.4, 0.5, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#1a0507'; ctx.beginPath(); ctx.moveTo(5, 97); ctx.lineTo(16, 88); ctx.lineTo(40, 86); ctx.lineTo(38, 96); ctx.lineTo(24, 92); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,150,100,.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(8, 95); ctx.lineTo(17, 89); ctx.lineTo(38, 87); ctx.stroke();
-    ctx.fillStyle = '#d9c4a0'; ctx.beginPath(); ctx.moveTo(28, 88); ctx.lineTo(40, 74); ctx.lineTo(38, 92); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#1a0507'; ctx.lineWidth = 1.2; ctx.stroke();
-    ctx.restore();
-  }
-  ctx.fillStyle = '#d9c4a0'; ctx.strokeStyle = '#1a0507'; ctx.lineWidth = 1.2;                // crest spikes between the horns
-  for (const [x, h] of [[-10, 14], [0, 20], [10, 14]]) { ctx.beginPath(); ctx.moveTo(x - 4, 70); ctx.lineTo(x, 70 - h); ctx.lineTo(x + 4, 70); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-  for (const sg of [-1, 1]) { ctx.fillStyle = '#050102'; ctx.beginPath(); ctx.ellipse(7 * sg, 150, 2.2, 4, sg * 0.5, 0, TAU); ctx.fill(); ctx.strokeStyle = 'rgba(255,100,40,.5)'; ctx.lineWidth = 1; ctx.stroke(); }   // nostrils
-  ctx.fillStyle = '#efe2c4'; ctx.strokeStyle = '#1a0507'; ctx.lineWidth = 1;                // upper teeth point down
-  for (let i = -4; i <= 4; i++) { const x = i * 5, h = Math.abs(i) === 2 ? 16 : Math.abs(i) === 4 ? 6 : 10, y = 156 - Math.abs(x) * 0.3; ctx.beginPath(); ctx.moveTo(x - 2.8, y); ctx.lineTo(x, y + h); ctx.lineTo(x + 2.8, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-  // nostril smoke
-  for (const sg of [-1, 1]) for (let j = 0; j < 6; j++) { const u = (t * (0.7 + 0.5 * jaw) + j / 6 + (sg > 0 ? .3 : 0)) % 1, x = 7 * sg + sg * u * 16 + Math.sin(t * 3 + j) * 3, y = 155 + u * (44 + 30 * jaw), r = 2.5 + u * 9;
-    ctx.fillStyle = `rgba(${70 + 120 * (1 - u) * jaw | 0},${60 + 40 * (1 - u) | 0},${60},${(0.34 + 0.2 * jaw) * (1 - u)})`; circ(x, y, r); ctx.fill(); }
-  // fire gathering in the throat
-  const chg = L.warn.some(w => ATK[w.kind].breath) || L.eff.some(e => ATK[e.kind].breath) || L.roar;
-  if (chg || dead) { const gg = ctx.createRadialGradient(0, jawY - 4, 2, 0, jawY - 4, 46 + 18 * Math.sin(t * 20)); gg.addColorStop(0, 'rgba(255,250,200,.95)'); gg.addColorStop(.35, 'rgba(255,170,50,.7)'); gg.addColorStop(1, 'rgba(255,60,10,0)');
-    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = gg; circ(0, jawY - 4, 60); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; }
-  for (let i = 0; i < 2; i++) embers(tips[i][2][0] * (i ? 1 : -1), tips[i][2][1] + 10, down ? 6 : 3, 0.8, i * 7);
-
-  // dying: charred hide, light bursting out of the cracks
-  if (dead) {
-    const burn = clamp((wt - 0.8) / 2.2, 0, 0.55); ctx.save(); torsoPath(); ctx.fillStyle = `rgba(10,4,4,${burn})`; ctx.fill(); ctx.restore();
-    if (wt > 1.0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; const rl = Math.min(1, (wt - 1.0) / 1.6); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + wt * 0.6 + Math.sin(i * 3.1) * .3, len = 120 + 520 * rl * (0.6 + 0.4 * Math.sin(i * 7.7 + wt * 9) ** 2), w = 0.1 + 0.04 * Math.sin(i * 5.1);
-        const lg = ctx.createRadialGradient(0, 0, 8, 0, 0, len); lg.addColorStop(0, `rgba(255,240,190,${0.55 * rl})`); lg.addColorStop(1, 'rgba(255,120,30,0)'); ctx.fillStyle = lg; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, len, a - w, a + w); ctx.closePath(); ctx.fill(); } ctx.restore(); }
-  }
-  // hit flash
-  if (L.flash > 0) { const a = L.flash / 0.5; ctx.save(); ctx.globalCompositeOperation = 'lighter'; const fg = ctx.createRadialGradient(0, 40, 10, 0, 40, 190); fg.addColorStop(0, `rgba(255,255,230,${0.85 * a})`); fg.addColorStop(.6, `rgba(255,170,90,${0.4 * a})`); fg.addColorStop(1, 'rgba(255,100,30,0)'); ctx.fillStyle = fg; ctx.fillRect(-250, -200, 500, 450); ctx.restore(); }
-  ctx.restore();
-
-  // roar: rings of sound spreading from the mouth
-  if (L.roar && !dead) { const m = lairMouth(L); ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 3; i++) { const u = ((L.roar.t / L.roar.dur) * 1.6 + i * 0.33) % 1; ctx.strokeStyle = `rgba(255,190,110,${0.55 * (1 - u)})`; ctx.lineWidth = 5 * (1 - u) + 1; ctx.beginPath(); ctx.ellipse(m.x, m.y, 30 + u * 340, (30 + u * 340) * 0.5, 0, 0, TAU); ctx.stroke(); } ctx.restore(); }
-  if (dead && wt > 2.2) { ctx.save(); ctx.globalCompositeOperation = 'lighter';                         // ash and sparks lifting off
-    for (let i = 0; i < 46; i++) { const u = clamp((wt - 2.2) / 2.2, 0, 1), r1 = Math.sin(i * 91.7) * .5 + .5, r2 = Math.sin(i * 37.1 + 3) * .5 + .5, x = cx + (r1 - .5) * 330 * (0.3 + u), y = cy + 40 + (r2 - .5) * 200 - u * (80 + 140 * r1);
-      ctx.fillStyle = `rgba(255,${120 + 100 * r2 | 0},50,${(1 - u) * 0.8})`; circ(x, y, 1 + 2.5 * r2); ctx.fill(); } ctx.restore(); }
-}
-function drawLairBelow(s, t) {                           // telegraphs, attacks in flight, fireballs
-  const L = s.lair;
-  for (const w of L.warn) { const d = ATK[w.kind]; if (d.tell) { ctx.save(); d.tell(w, s, t, L); ctx.restore(); } }
-  for (const e of L.eff) { const d = ATK[e.kind]; if (d.layer === 'g') continue; ctx.save(); if (e.kind === 'beam') drawBeamFx(e, s, t); else if (d.draw) d.draw(e, s, t); ctx.restore(); }
-  for (const f of L.fire) drawFireball(f, t);
+  if (s.win) { ctx.fillStyle = `rgba(3,4,10,${Math.min(0.65, s.winT * 0.25)})`; ctx.fillRect(0, 0, W, H); }   // a slow, dark fade: no flash
 }
 // Progress bar along the top: one segment per checkpoint tier (proportional to its length), three biome ticks in each, and a last segment for the dragon.
 const TIER_LEN = SEG_LEN.map(l => l * 3), RUN_LEN = TIER_LEN.reduce((a, b) => a + b, 0);
@@ -2529,7 +2031,7 @@ function drawProgress(s) {
   }
   const w = usable * lairW;
   ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = '#ff6a4a'; ctx.fillRect(x, y, w * (L ? 1 - clamp(L.dragonHp, 0, 1) : 0), h);
+  ctx.fillStyle = '#ff6a4a'; ctx.fillRect(x, y, w * (L ? L.hits / BOSS_HITS : 0), h);
 }
 // The same bar, larger, for screens where you are not playing (pause, checkpoint briefing, death): tier numbers underneath and a pip where you are.
 function drawProgressPanel(s, y, label, atLair) {
@@ -2549,51 +2051,31 @@ function drawProgressPanel(s, y, label, atLair) {
   }
   const w = usable * lairW;
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 3); ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fill();
-  ctx.save(); ctx.clip(); ctx.fillStyle = '#ff6a4a'; ctx.fillRect(x, y, w * (s.lair ? 1 - clamp(s.lair.dragonHp, 0, 1) : 0), h); ctx.restore();
+  ctx.save(); ctx.clip(); ctx.fillStyle = '#ff6a4a'; ctx.fillRect(x, y, w * (s.lair ? s.lair.hits / BOSS_HITS : 0), h); ctx.restore();
   ctx.fillStyle = L ? '#ff9a7a' : 'rgba(255,255,255,.5)'; ctx.font = '600 11px system-ui, sans-serif'; ctx.fillText('Boss', x + w / 2, y + h + 15);
   ctx.restore();
 }
 const runLabel = s => 'Run ' + runPct(s) + '%' + (s.lair ? '  ·  The Volcano' : s.biome ? '  ·  ' + s.biome.name + ' ' + biomePct(s) + '%' : '');
-function drawLairHud(s, t) {
-  const L = s.lair, en = enragedOf(L), ph = phaseOf(L);
-  // dragon health: five pips, one per hit, with the enrage zone marked
-  ctx.fillStyle = en ? '#ff6a4a' : 'rgba(255,255,255,.6)'; ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'left';
-  ctx.fillText(en ? 'DRAGON  —  ENRAGED' : 'DRAGON  ·  PHASE ' + ph, 120, 50);
-  ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(120, 55, 240, 8);
-  const hg = ctx.createLinearGradient(120, 0, 360, 0); hg.addColorStop(0, '#ff8a2a'); hg.addColorStop(1, en ? '#ff2a2a' : '#ff4a2a');
-  ctx.fillStyle = hg; ctx.fillRect(120, 55, 240 * clamp(L.dragonHp, 0, 1), 8);
-  ctx.fillStyle = 'rgba(0,0,0,.6)'; for (let i = 1; i < DRAGON_HITS; i++) ctx.fillRect(120 + 240 * i / DRAGON_HITS - 1, 55, 2, 8);
-  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.strokeRect(120.5, 55.5, 239, 7);
-  if (L.callout && !L.bt) { const c = L.callout, a = Math.min(1, c.t * 5, (2.2 - c.t) * 2); ctx.globalAlpha = a; ctx.textAlign = 'center';
-    ctx.font = '800 20px system-ui, sans-serif'; ctx.fillStyle = '#ffb27a'; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 4; ctx.strokeText(c.text.toUpperCase(), W / 2, 92); ctx.fillText(c.text.toUpperCase(), W / 2, 92);
-    if (c.sub) { ctx.font = '600 13px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,235,215,.9)'; ctx.fillText(c.sub, W / 2, 110); } ctx.globalAlpha = 1; }
-  // charge meter along the bottom
-  const mx = 90, mw = W - 180, my = H - 26;
-  ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(mx, my, mw, 10);
-  const full = L.meter >= 1;
-  ctx.shadowColor = '#7ff'; ctx.shadowBlur = full ? 18 : 6;
-  ctx.fillStyle = full ? '#fff' : '#6df'; ctx.fillRect(mx, my, mw * clamp(L.meter, 0, 1), 10);
-  ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText('CHARGE', W / 2, my - 6);
+function drawLairHud(s) {
+  const L = s.lair;
+  ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(s.win ? 'DRAGON DEFEATED' : 'DRAGON  ·  PHASE ' + phaseOf(L) + ' OF ' + BOSS_HITS, 120, 90);
+  for (let i = 0; i < BOSS_HITS; i++) { ctx.fillStyle = i < BOSS_HITS - L.hits ? '#ff6a2a' : 'rgba(255,255,255,.18)'; ctx.fillRect(120 + i * 81, 95, 78, 8); }
+  const mx = 90, mw = W - 180, my = H - 26, full = L.meter >= 1;            // charge meter along the bottom
+  ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(mx - 2, my - 2, mw + 4, 14);
+  ctx.fillStyle = full ? '#d8ffff' : '#4ac8ec'; ctx.fillRect(mx, my, mw * clamp(L.meter, 0, 1), 10);
+  label(full ? 'CHARGED' : 'CHARGE', W / 2, my - 6, 11, '#cfefff');
 }
-function drawBulletTime(s, t) {
+function drawBulletTime(s) {
   const L = s.lair, k = L.bt.t / BT_TIME, wp = weakPos(L);
-  ctx.fillStyle = 'rgba(40,80,160,.18)'; ctx.fillRect(0, 0, W, H);
-  // the hit zone and the heart-stone, so the target is obvious (it writhes while you aim)
-  ctx.setLineDash([6, 8]); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.arc(wp.x, wp.y, R_HIT, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
-  ctx.strokeStyle = `rgba(255,230,100,${0.6 + 0.3 * Math.sin(t * 20)})`; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(wp.x, wp.y, R_PERFECT, 0, TAU); ctx.stroke();
-  ctx.save(); ctx.translate(wp.x, wp.y); ctx.rotate(L.bt.t * 1.5); ctx.strokeStyle = 'rgba(255,240,170,.8)'; ctx.lineWidth = 2;
-  for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(R_PERFECT + 4, -6); ctx.lineTo(R_PERFECT + 10, 0); ctx.lineTo(R_PERFECT + 4, 6); ctx.stroke(); } ctx.restore();
-  // reticle with a shrinking timer ring
-  const d = Math.hypot(aimX - wp.x, aimY - wp.y), on = d <= R_HIT, col = d <= R_PERFECT ? '#ffe066' : on ? '#9ff' : '#fff';
-  ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.shadowColor = col; ctx.shadowBlur = 10;
-  ctx.beginPath(); ctx.arc(aimX, aimY, 20, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k)); ctx.stroke();
+  ctx.fillStyle = 'rgba(10,30,80,.25)'; ctx.fillRect(0, 0, W, H);
+  ctx.setLineDash([6, 8]); ctx.beginPath(); ctx.arc(wp.x, wp.y, R_HIT, 0, TAU); outline(1.5, 'rgba(255,255,255,.7)'); ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(wp.x, wp.y, R_PERFECT, 0, TAU); outline(2, '#ffe066');
+  const d = Math.hypot(aimX - wp.x, aimY - wp.y), col = d <= R_PERFECT ? '#ffe066' : d <= R_HIT ? '#9ff' : '#fff';
+  ctx.beginPath(); ctx.arc(aimX, aimY, 20, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k)); outline(2.5, col);
   ctx.beginPath(); ctx.moveTo(aimX - 30, aimY); ctx.lineTo(aimX - 10, aimY); ctx.moveTo(aimX + 10, aimY); ctx.lineTo(aimX + 30, aimY);
-  ctx.moveTo(aimX, aimY - 30); ctx.lineTo(aimX, aimY - 10); ctx.moveTo(aimX, aimY + 10); ctx.lineTo(aimX, aimY + 30); ctx.stroke();
-  ctx.shadowBlur = 0; ctx.fillStyle = '#fff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText('Aim at the heart-stone and click', W / 2, 372);
+  ctx.moveTo(aimX, aimY - 30); ctx.lineTo(aimX, aimY - 10); ctx.moveTo(aimX, aimY + 10); ctx.lineTo(aimX, aimY + 30); outline(2.5, col);
+  label('Aim at the heart-stone and click', W / 2, 410, 15, '#fff');
 }
 // ================= BIOME HAZARDS: framework =================
 // Every biome lists two or three hazards in its `haz` array. Each name is an entry in HZ (the definitions are in the block below).
@@ -5905,11 +5387,8 @@ HZ.mines = {
 };
 
 // ===== HAZARD DEFS END =====
-function draw() {
-  const s = state, t = s.t, L = s.lair;
+function drawWorld(s, t) {
   ctx.save();
-  if (L && L.shake > 0) ctx.translate((Math.random() - .5) * 16 * Math.min(1, L.shake), (Math.random() - .5) * 16 * Math.min(1, L.shake));
-  if (L && s.win && s.winT < 3.4) ctx.translate((Math.random() - .5) * 10, (Math.random() - .5) * 10);
   if (s.hurt > 0) ctx.translate((Math.random() - .5) * 10 * s.hurt / .35, (Math.random() - .5) * 10 * s.hurt / .35);
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, hslc(s.sky.top)); g.addColorStop(1, hslc(s.sky.bot));
@@ -5920,10 +5399,8 @@ function draw() {
   drawEdgeProps(s);
   drawAmbient(s);
   drawHazards('Under');
-  if (L) drawDragon(L, t);
   if (s.biome.dark) { for (const o of s.obstacles) drawObstacle(o, t, 1); drawDark(s); for (const o of s.obstacles) drawObstacle(o, t, 2); }
   else for (const o of s.obstacles) drawObstacle(o, t);
-  if (L) drawLairBelow(s, t);
 
   for (const c of s.coins) {
     const pulse = 1 + 0.2 * Math.sin(t * 6 + c.ph);
@@ -5962,16 +5439,19 @@ function draw() {
 
   const gc = GRADE[s.biome.id];
   if (gc) { ctx.save(); ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = .3; ctx.fillStyle = gc; ctx.fillRect(0, 0, W, H); ctx.restore(); }
-  if (!L) drawBloom(.3);                                 // the glow filter is the heaviest thing on the graphics chip: not in the dragon fight
+  drawBloom(.3);
 
   const vg = ctx.createRadialGradient(W / 2, H * .55, H * .35, W / 2, H * .55, H * .85);   // darkened edges: depth and focus
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.38)');
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
 
   drawFx();
-  if (L) drawLairOverlay(s, t);
-  if (L && L.bt) drawBulletTime(s, t);
   if (s.hurt > 0) { ctx.fillStyle = `rgba(255,0,40,${0.3 * s.hurt / .35})`; ctx.fillRect(0, 0, W, H); }
+}
+
+function draw() {
+  const s = state, t = s.t, L = s.lair;
+  if (L) { drawArena(s); if (L.bt) drawBulletTime(s); } else drawWorld(s, t);
 
   for (const f of s.floats) {
     ctx.globalAlpha = Math.min(1, (1.4 - f.t) * 1.5); ctx.fillStyle = f.color;
@@ -5991,11 +5471,11 @@ function draw() {
   for (let i = 0; i < Math.ceil((s.armor || 0) / 2); i++)                  // armor: golden hearts to the left of the row
     drawHeart(W - 24 - (s.maxHp / 2) * 28 - i * 28, 27, 22, clamp(((s.armor || 0) - i * 2) / 2, 0, 1), '#ffc93c');
   ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = '600 13px system-ui, sans-serif';
-  ctx.shadowColor = 'rgba(0,0,0,.9)'; ctx.shadowBlur = 4; ctx.fillStyle = 'rgba(255,255,255,.75)';
+  ctx.shadowColor = 'rgba(0,0,0,.9)'; ctx.shadowBlur = L ? 0 : 4; ctx.fillStyle = 'rgba(255,255,255,.75)';
   ctx.fillText(L ? s.biome.name : s.biome.name + ' ' + biomePct(s) + '%  ·  T' + (s.tier + 1) + '  ·  run ' + runPct(s) + '%', W - 16, 58);
   ctx.shadowBlur = 0;
   drawProgress(s);
-  if (L) drawLairHud(s, t);
+  if (L) drawLairHud(s);
 
   // checkpoint countdown: a checkered finish line rolls in, and 3, 2, 1 appears
   if (!s.over && s.rem != null && s.rem < 1100) {
@@ -6034,7 +5514,7 @@ function draw() {
     ctx.font = '19px system-ui, sans-serif';
     if (boss) {
       ctx.fillText('Retry ' + s.bossRetries + '  ·  score penalty -' + Math.round(penalty() * 100) + '%' + (penalty() >= PENALTY_CAP ? ' (max)' : ''), W / 2, H / 2 - 10);
-      ctx.fillText('You return with full hearts', W / 2, H / 2 + 20);
+      ctx.fillText('Full hearts, back at phase ' + phaseOf(s.lair) + ' of ' + BOSS_HITS, W / 2, H / 2 + 20);
     } else {
       const cp = s.cp;
       ctx.fillText(cp.tier === 0 ? 'Back to the start' : 'Back to the start of tier ' + (cp.tier + 1), W / 2, H / 2 - 10);
@@ -6268,10 +5748,10 @@ function drawDebrief() {
     let y = 230;
     for (const line of [
       'You enter with full hearts. Your score locks here and decides your rank.',
-      'The course keeps coming. Diamonds charge the meter slowly, clean chains more, and every hit you take drains it.',
-      'When it is full, time slows and the dragon\'s heart-stone drifts. Aim and click. Five hits finish it. Each one heals you 1.5 hearts and makes it angrier.',
-      'Fifteen attacks, all telegraphed: fireballs, walls, meteors, flame breath, wing gusts, lava pillars, rings of fire, spirals, wisps, dives, tail lashes, an inferno. Hits cost 1 to 1.5 hearts. Black fire kills outright.',
-      'Fall in the lair and you retry the fight. Every fall in the run costs 3% of your final score, up to 30%.',
+      'Collect diamonds to charge your shot. Clean chains charge it more, and getting hit drains it.',
+      'When it is full, time slows. Aim at the glowing heart-stone and click. Three hits win. A miss costs half the charge.',
+      'One attack at a time, always marked on the ground first: fireballs with gaps, lava pools, a sweeping flame and a column of black fire that costs 2 hearts.',
+      'If you fall, you retry from the phase you reached. Every fall in the run costs 3% of your final score, up to 30%.',
     ]) y = wrapText(line, W / 2, y, W - 100, 22) + 12;
   }
   if (potionOffered()) {
@@ -6296,8 +5776,8 @@ function drawVictory() {
   ctx.fillStyle = 'rgba(3,4,10,.8)'; ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffe066';
   ctx.font = '600 34px system-ui, sans-serif'; ctx.fillText('Dragon defeated', W / 2, 130);
-  ctx.shadowColor = '#ffcc33'; ctx.shadowBlur = 30; ctx.fillStyle = '#fff'; ctx.font = '700 150px system-ui, sans-serif';
-  ctx.fillText(s.rank, W / 2, 310); ctx.shadowBlur = 0;
+  ctx.fillStyle = '#fff'; ctx.font = '700 150px system-ui, sans-serif';
+  ctx.fillText(s.rank, W / 2, 310);
   ctx.font = '600 26px system-ui, sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText('Score ' + s.finalScore, W / 2, 370);
   ctx.font = '17px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.75)';
   const rows = [
@@ -6352,7 +5832,7 @@ function drawMenu(dt) {
 // After a freeze the picture may be damaged: start the screen clean, repaint the dragon's cached art and pause so nobody dies unseen.
 function recover() {
   cv.width = W;                                          // clears every leftover drawing state on the main canvas
-  DRG = null;
+  bossArt = shipArt = null;
   const s = state;
   if (s) { if (!Number.isFinite(s.px)) s.px = W / 2; if (!Number.isFinite(s.vx)) s.vx = 0; }
   if (mode === 'play') pauseGame();

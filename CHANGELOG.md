@@ -9,8 +9,11 @@ What's new in Forward, newest first.
 - You can now buy as many potions at a checkpoint as you can pay for.
 - A pale outline around jungle obstacles, so they're easier to see.
 - A written how-to-play guide for screen readers and link previews.
+- **A brand new dragon fight:** three short phases, three good shots to win. Fireballs with gaps, lava pools, a sweeping flame and a column of black fire, one at a time and always marked first.
+- Falling to the dragon now restarts you at the phase you reached.
 
 ### Changed
+- The volcano arena is clear of blocks, and the dragon no longer kills you in one hit.
 - Later tiers are a bit faster than before.
 - **The ending is within reach:** the run is much shorter, difficulty climbs more gently and the dragon's charge fills faster.
 - **Damage:** plain blocks 1 heart, red 2, black 3 (no instant kills from blocks). Hazards at most 1.
@@ -18,7 +21,7 @@ What's new in Forward, newest first.
 - Rank cut-offs lowered to match the shorter run.
 - **Difficulty rebalanced** after the easy version: harder again, a little short of where it started.
 - **Healing pluses are twice as common**, and silver ones run away more slowly.
-- **More than one way through:** wall-to-wall rows, crow flocks and the dragon's fire wall now have two gaps.
+- **More than one way through:** wall-to-wall rows and crow flocks now have two gaps.
 - **More time to react:** your ship sits lower on screen and top speed rises less.
 - Removed gate blocks and piston presses (only one way through), blinking blocks (hard to see) and the tiny blocks.
 - **Ranks now reward risky builds.** Half of a build's score multiplier counts towards your rank: Glass Cannon gets 1.3x, Ghost gets 0.925x.
@@ -30,7 +33,7 @@ What's new in Forward, newest first.
 - The ground blends slightly faster between biomes.
 
 ### Patched
-- The dragon and ship vanishing after a freeze: a likely cause is fixed, and the game now pauses and repairs the screen if it freezes.
+- A likely fix for the dragon and ship vanishing after a freeze: the old fight is gone, the new one is far lighter on your graphics and has no bright flashes, and the game pauses and repairs the screen if it freezes.
 - Hazards no longer land on top of blocks or plug the only gap, and gaps are roomier.
 - Changing build after dying no longer restarts the whole run.
 - Fairer hitboxes on blocks and bats.
