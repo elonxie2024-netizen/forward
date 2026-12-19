@@ -16,6 +16,83 @@
 </head>
 <body>
 <canvas id="c" width="480" height="800">Forward is a free browser game: a top-down scrolling runner where your ship dodges obstacles and hazards, collects diamonds and survives five tiers of biomes before fighting a volcano dragon. Steer with the mouse or arrow keys, left click to go faster, right click to go slower, Esc or P to pause.</canvas>
+<!-- Plain-text guide for screen readers and tools that read the page without running it -->
+<main style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">
+<h1>Forward: how to play</h1>
+<p>Forward is a free browser game, a top-down scrolling runner. Your ship always moves up the screen. Survive five tiers of biomes, then fight the volcano dragon.</p>
+<h2>Controls</h2>
+<p>Steer with the mouse, the left and right arrows, or A and D. Hold left click, up arrow or W to go faster. Hold right click, down arrow or S to go slower. Esc or P pauses. Going faster earns more points.</p>
+<h2>Builds</h2>
+<ul>
+<li>Balanced: 5 hearts, no tricks.</li>
+<li>Tank: 6 hearts, bigger hitbox, sluggish steering.</li>
+<li>Needle: 4 hearts, tiny hitbox, sharp steering.</li>
+<li>Glass Cannon: 3 hearts, 1.6x score, faster, razor steering.</li>
+<li>Collector: 4 hearts, wide pickup range.</li>
+<li>Ghost: 4 hearts, long recovery after hits, slower, 0.85x score.</li>
+</ul>
+<h2>Tiers and biomes</h2>
+<p>Each tier picks three of its four biomes.</p>
+<ol>
+<li>Forest, Orchard, Meadow, Beach</li>
+<li>Mountains, Desert, Swamp, City</li>
+<li>Jungle, Ocean, Arctic, Ancient Ruins</li>
+<li>Storm, Cave, Factory, The Abyss</li>
+<li>The Moon, Deep Space, The Grid, The Ashlands</li>
+</ol>
+<h2>Pickups, checkpoints and the boss</h2>
+<p>Hearts are health. Diamonds are points, and chaining them gives a bonus. Green and silver pluses heal you but run away. Checkpoints between tiers brief you on the hazards ahead and sell a potion. Dying returns you to the last checkpoint. Against the dragon, fill the bullet-time meter and aim your shot. Ranks run from D to S.</p>
+<h2>Hazards</h2>
+<ul>
+<li>Falling Limbs: A growing shadow marks where a branch crashes down; leave the circle and the shock ring around it.</li>
+<li>Hornet Swarm: They trail you and orbit; a hornet that glows red is about to dive. Outrun the swarm to lose them.</li>
+<li>Sprinklers: Sweeping water arcs make the ship slippery while you are inside the spray.</li>
+<li>Crow Flock: Shadows show where the crows swoop down in a drifting line; slip through the gap.</li>
+<li>Crosswind: Streaks and drifting seeds warn of a gust that shoves your ship sideways. Lean into it.</li>
+<li>Runaway Mower: A glowing lane at the bottom means a mower is about to roar up it. Step out of the lane.</li>
+<li>Tidal Surge: A wave rolls across the shore: the foam front shoves hard and the wash slows you.</li>
+<li>Sand Crabs: Bubbling mounds and a dashed lane mean a crab will burst out and scuttle sideways. Stay out of its lane.</li>
+<li>Rockslide: Boulders bounce down the slope; targets mark where each one lands. Passing under one in mid-air is safe.</li>
+<li>Closing Cliffs: The cliff walls breathe in and out. Stay near the middle when they close; it never gets narrower than 150px.</li>
+<li>Quicksand: A swirling pit drags you sideways toward its dark core. Keep to the rim or steer hard against it.</li>
+<li>Sandstorm: A wall of dust blows in: visibility drops and sheets of sand shove you along. Watch the dense bands.</li>
+<li>Mirage: Shimmering gems are heat-haze decoys: they vanish in a puff when you get close. Real gems do not wobble.</li>
+<li>Spore pods: Pods burst into clouds that flip your steering.</li>
+<li>Gator pool: Two eyes watch you. When they glow, leave the lane.</li>
+<li>Oncoming traffic: Lit lanes mean a car is coming. Stay out of them.</li>
+<li>Red light: Cross the junction on green. Hold up or down to time it.</li>
+<li>Swinging vines: A vine tugs loose and swings. Slip past it, or round its tip.</li>
+<li>Dart blossoms: A blossom opens, then fires a volley along its row. Cross between the darts.</li>
+<li>Gem thief: A monkey raids a diamond chain. Grab the ringed gems first, or touch it to scare it off.</li>
+<li>Heaving swell: The sea heaves: slopes speed you up, crests drag you back. Nothing here hurts.</li>
+<li>Breaching whale: A shadow glides under the sea. The marked lane is where it will leap.</li>
+<li>Jellyfish drift: Stinging tentacles trail behind each bell. Slip through the gaps.</li>
+<li>Thin ice: Cracks spread, then the floor drops into freezing water.</li>
+<li>Rolling snowball: A snowball starts small and grows as it rolls. Read its path.</li>
+<li>Spike floor: Orange tiles spring next; the beat rolls sideways, so ride the quiet stretch.</li>
+<li>Pressure plates: Step on a sun plate and a volley fires across the row ahead 0.4 s later.</li>
+<li>Warp gates: Linked rune gates throw you across the floor, so know where you will land.</li>
+<li>Tracking lightning: A ring follows you, then locks. Be out of it when the bolt lands.</li>
+<li>Tornado: It drags you sideways; a glowing chunk marks the line it is about to fling.</li>
+<li>Bat swarm: A rippling line of bats sweeps across; read the wave and slip through a gap.</li>
+<li>Shock crystal: The crystal charges, then rings roll out; fly through the gap in each ring.</li>
+<li>Conveyor belts: Belts shove you sideways, each the opposite way; the saws at the ends bite.</li>
+<li>Piston presses: Two gates, one always green: switch to the open corridor before the lamps turn red.</li>
+<li>Steam vents: Vents burst in a rolling sequence; watch the rings fill and run with the wave.</li>
+<li>Anglerfish: The pale lure is bait. Get close and the jaws lunge, so veer away when its eyes flare.</li>
+<li>Giant tentacle: A tentacle swings out of the dark; hide beyond its reach or under its swing.</li>
+<li>Moonquake: The ground shudders, then every block slides sideways. Dashed outlines show where they land.</li>
+<li>Solar flare: Count down, then be inside a shelter crater when the sun flashes.</li>
+<li>Comets: A marker flares at the edge, then a comet streaks across its dashed line.</li>
+<li>Gravity well: It drags you, blocks and diamonds inward. Never touch the black core.</li>
+<li>Energy ribbons: Plasma ribbons multiply your speed while you are inside. Fast is not always good.</li>
+<li>Laser sweep: A dashed aim line, then the beam swings through. Step toward the emitter or out of the arc.</li>
+<li>Corrupted band: Inside the glitch your ship hops around at random. Cross it fast.</li>
+<li>Echo ghost: Your own path is recorded, then a ghost climbs it. Do not be on the line when it arrives.</li>
+<li>Meteor strike: A fireball lands on the marked ring and leaves the ground burning for a while.</li>
+<li>Buried mines: Faint glowing cracks hide mines. Get close and they pop up, then erupt.</li>
+</ul>
+</main>
 <script>
 const cv = document.getElementById('c'); let ctx = cv.getContext('2d');   // ctx is swapped briefly while sprites are painted offscreen
 const W = cv.width, H = cv.height, TAU = Math.PI * 2, CELL = 40;
