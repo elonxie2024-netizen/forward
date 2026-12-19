@@ -1,7 +1,8 @@
 # Forward
 
-## PLAY HERE: https://elonxie2024-netizen.github.io/forward
+### PLAY HERE: https://elonxie2024-netizen.github.io/forward
 
+## About
 A top-down scrolling runner in a single HTML file. Your ship always moves up the screen. Dodge, collect, survive five tiers of biomes, then face the volcano dragon.
 
 **Or locally:** download `index.html` and open it in a browser. No install, no build, no dependencies.
