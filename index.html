@@ -114,8 +114,9 @@ const DRAGON_HITS = 5;                     // full-meter hits to win (one per ph
 const BT_TIME = 3, BT_SLOW = 0.1;          // bullet time: real seconds to aim, and the world's speed during it
 const R_HIT = 70, R_PERFECT = 26;          // weak-spot hit zone / perfect zone (px). The stone also drifts while you aim
 const METER = { blue: 0.012, gold: 0.06, chain: 0.055, hit: -0.12, heavy: -0.2, miss: 0.45 };   // small gains, real penalties: roughly 45 to 60 seconds of decent play per charge
-const PENALTY_PER_RETRY = 0.03, PENALTY_CAP = 0.20;   // boss retries cost % of the locked score, capped
-// rank thresholds on (final score / build score multiplier). Provisional: tune once real runs exist.
+const PENALTY_PER_RETRY = 0.03, PENALTY_CAP = 0.30;   // every fall (back to a checkpoint, or a boss retry) costs % of the final score, capped
+const rankMult = () => (1 + build.score) / 2;          // ranks count half of a build's multiplier: risk is rewarded without deciding the rank by itself
+// rank thresholds on the rank score (half the build multiplier, see rankMult). Provisional: tune once real runs exist.
 const RANKS = [['S', 235000], ['A', 190000], ['B', 150000], ['C', 110000], ['D', 0]];
 
 // ================= biomes =================
@@ -584,9 +585,10 @@ function enterLair(retry) {
 }
 
 // ====================== the attacks ======================
-function penalty() { return Math.min(PENALTY_CAP, PENALTY_PER_RETRY * state.bossRetries); }
+function penalty() { return Math.min(PENALTY_CAP, PENALTY_PER_RETRY * falls()); }
+function falls() { return (state.falls || 0) + state.bossRetries; }
 function finalScore() { return Math.round(state.lockedScore * (1 - penalty())); }
-function rankFor(norm) { for (const [l, t] of RANKS) if (norm >= t) return l; return 'D'; }   // norm = score without the build multiplier
+function rankFor(norm) { for (const [l, t] of RANKS) if (norm >= t) return l; return 'D'; }   // norm = score with half the build multiplier
 
 function die() {
   const s = state;
@@ -596,7 +598,7 @@ function die() {
     s.wind = true; s.armor = 0; s.hp = s.cp.restartHp; s.inv = SECOND_WIND_IMMUNITY; s.obstacles = []; s.haz = []; s.hurt = 0.5;
     showBanner('Second wind', 'Back up with ' + (s.hp / 2) + ' hearts');
     return;
-  } else { s.over = true; s.deathKind = 'cp'; }
+  } else { s.over = true; s.deathKind = 'cp'; s.falls = (s.falls || 0) + 1; }
   s.bursts.push({ x: s.px, y: s.py, t: 0, big: true });
 }
 
@@ -777,7 +779,7 @@ function update(rdt) {
   s.speed = (L ? 280 : (190 + 150 * (1 - Math.exp(-s.dist / 6000)) + 290 * (1 - Math.exp(-s.dist / 160000))) * s.bsp) * s.boost * build.speed * fx.speed;
   const dy = s.speed * dt;
   s.dist += dy;
-  if (!L) { s.distScore += dy / 10 * levelMult(s.dist) * build.score; s.normScore += dy / 10 * levelMult(s.dist); }   // normScore ignores the build multiplier, so ranks stay fair across builds
+  if (!L) { s.distScore += dy / 10 * levelMult(s.dist) * build.score; s.normScore += dy / 10 * levelMult(s.dist) * rankMult(); }   // normScore is the score the rank is read from
   s.rem = (!L && s.bi === s.order.length - 1) ? s.segEnd - s.dist : null;     // distance to the checkpoint, only in a tier's last biome
   s.cd = s.rem !== null && s.rem / s.speed <= 3 ? Math.ceil(s.rem / s.speed) : 0;
   if (!L && s.dist >= s.segEnd) { advanceSegment(); if (mode !== 'play') return; }
@@ -878,7 +880,7 @@ function update(rdt) {
       if (L) L.meter = Math.min(1, L.meter + (gold ? METER.gold : METER.blue));   // lair: diamonds charge the meter, no points
       else {
         const pts = Math.round((gold ? 250 : 50) * levelMult(s.dist) * build.score);
-        const ptsN = Math.round((gold ? 250 : 50) * levelMult(s.dist));
+        const ptsN = Math.round((gold ? 250 : 50) * levelMult(s.dist) * rankMult());
         s.coinScore += pts; c.chain.earned += pts; s.normScore += ptsN; c.chain.earnedN += ptsN;
         if (gold) s.floats.push({ x: c.x, y: c.y - 14, t: 0, text: '+' + pts, color: '#ffd23f' });
       }
@@ -5968,7 +5970,7 @@ function draw() {
     } else {
       const cp = s.cp;
       ctx.fillText(cp.tier === 0 ? 'Back to the start' : 'Back to the start of tier ' + (cp.tier + 1), W / 2, H / 2 - 10);
-      ctx.fillText('You return with ' + (cp.restartHp / 2) + ' hearts', W / 2, H / 2 + 20);
+      ctx.fillText('You return with ' + (cp.restartHp / 2) + ' hearts  ·  final score -' + Math.round(penalty() * 100) + '%' + (penalty() >= PENALTY_CAP ? ' (max)' : ''), W / 2, H / 2 + 20);
       const c = s.cause, bn = c && BIOMES[c.biome] ? BIOMES[c.biome].name : '';
       const what = !c ? '' : c.hz ? (HZ[c.hz] && HZ[c.hz].label || c.hz) + ' in ' + bn : c.blk ? (c.blk === 'deadly' ? 'A black block' : c.blk === 'heavy' ? 'A heavy red block' : 'A block') + ' in ' + bn : (c.text || '') + ' in ' + bn;
       if (what) { ctx.fillStyle = '#ffb27a'; ctx.fillText('What got you: ' + what, W / 2, H / 2 + 50); ctx.fillStyle = '#fff'; }
@@ -6103,7 +6105,7 @@ function pauseClick(x, y) {
   const s = state;
   if (b.id === 'resume') togglePause();
   else if (b.id === 'quit') { paused = false; mode = 'menu'; }
-  else if (b.id === 'restart') { paused = false; s.deaths++; if (s.lair) s.bossRetries++; respawn(); }       // counts as a fall, penalty included
+  else if (b.id === 'restart') { paused = false; s.deaths++; if (s.lair) s.bossRetries++; else s.falls = (s.falls || 0) + 1; respawn(); }       // counts as a fall, penalty included
 }
 function skipToBiome(id) {                                // dev only: jump straight into any biome. The run no longer counts for a best score.
   const s = state; s.dev = true; devOpen = false; paused = false; resumeT = 3; s.over = false; s.wind = false; s.win = false;
@@ -6201,7 +6203,7 @@ function drawDebrief() {
       'The course keeps coming. Diamonds charge the meter slowly, clean chains more, and every hit you take drains it.',
       'When it is full, time slows and the dragon\'s heart-stone drifts. Aim and click. Five hits finish it. Each one heals you 1.5 hearts and makes it angrier.',
       'Fifteen attacks, all telegraphed: fireballs, walls, meteors, flame breath, wing gusts, lava pillars, rings of fire, spirals, wisps, dives, tail lashes, an inferno. Hits cost 1 to 1.5 hearts. Black fire kills outright.',
-      'Fall in the lair and you retry the fight, with a small score penalty each time.',
+      'Fall in the lair and you retry the fight. Every fall in the run costs 3% of your final score, up to 30%.',
     ]) y = wrapText(line, W / 2, y, W - 100, 22) + 12;
   }
   if (potionOffered()) {
@@ -6233,7 +6235,7 @@ function drawVictory() {
   const rows = [
     ['Build', build.name],
     ['Locked score', s.lockedScore],
-    ['Boss retries', s.bossRetries + (s.bossRetries ? '  (-' + Math.round(penalty() * 100) + '%)' : '')],
+    ['Falls', falls() + (falls() ? '  (-' + Math.round(penalty() * 100) + '%)' : '')],
     ['Deaths', s.deaths],
     ['Time', Math.floor(s.clock / 60) + ':' + String(Math.floor(s.clock % 60)).padStart(2, '0')],
     ['Best with this build', build.best],
