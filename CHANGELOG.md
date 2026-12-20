@@ -2,6 +2,17 @@
 
 What's new in Forward, newest first.
 
+## 20 December 2026
+
+### Added
+- **A main menu,** with Normal Run, Daily Challenge and Archive. Weekly challenge, weekly gauntlet and skins are shown as coming soon.
+- **Daily Challenge:** one fixed level a day, the same for everyone, about two minutes long and ramping up toward the finish. It changes at midnight UTC. Pick any build, retry as often as you like, and earn shards.
+- **Streaks:** clear each day's daily to build a streak. Shards grow with your streak.
+- **Archive:** play any past daily again. Its layout never changes.
+
+### Changed
+- The game is now split into several script files so new modes can be built side by side. Nothing about normal runs changed.
+
 ## 19 December 2026
 
 ### Added

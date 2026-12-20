@@ -99,7 +99,7 @@ function draw() {
     const frac = 1 - ((s.rem / s.speed) % 1 || 1) + 0;         // 0 -> 1 across each second
     ctx.save(); ctx.textAlign = 'center'; ctx.globalAlpha = 0.9 - 0.5 * frac;
     ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 6;
-    ctx.font = '600 20px system-ui, sans-serif'; ctx.fillText(s.tier === TIERS.length - 1 ? 'Dragon in' : 'Checkpoint in', W / 2, 250);
+    ctx.font = '600 20px system-ui, sans-serif'; ctx.fillText(s.chal ? 'Finish in' : s.tier === TIERS.length - 1 ? 'Dragon in' : 'Checkpoint in', W / 2, 250);
     ctx.font = '700 ' + Math.round(130 - 30 * frac) + 'px system-ui, sans-serif';
     ctx.strokeText(String(s.cd), W / 2, 360); ctx.fillText(String(s.cd), W / 2, 360);
     ctx.restore();
@@ -114,7 +114,8 @@ function draw() {
     ctx.globalAlpha = 1;
   }
 
-  if (s.over) {
+  if (s.over && s.chal) drawChalOver(s);
+  else if (s.over) {
     ctx.fillStyle = 'rgba(3,4,10,.7)'; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
     const boss = s.deathKind === 'boss';
@@ -287,11 +288,11 @@ function pauseClick(x, y) {
   const b = PAUSE_BTNS.find(inB); if (!b) return;
   const s = state;
   if (b.id === 'resume') togglePause();
-  else if (b.id === 'quit') { paused = false; mode = 'menu'; }
+  else if (b.id === 'quit') { paused = false; mode = 'home'; }
   else if (b.id === 'restart') { paused = false; s.deaths++; if (s.lair) s.bossRetries++; else s.falls = (s.falls || 0) + 1; respawn(); }       // counts as a fall, penalty included
 }
 function skipToBiome(id) {                                // dev only: jump straight into any biome. The run no longer counts for a best score.
-  const s = state; s.dev = true; devOpen = false; paused = false; resumeT = 3; s.over = false; s.wind = false; s.win = false;
+  const s = state; s.dev = true; s.chal = null; devOpen = false; paused = false; resumeT = 3; s.over = false; s.wind = false; s.win = false;
   s.hp = s.maxHp; s.armor = 0; s.inv = 2; s.px = W / 2; s.vx = 0; s.trail = [];
   const snap = () => { s.bsp = s.biome.speed || 1; s.boost = 1; s.prev = null; s.fade = 1; s.sky = { top: s.biome.sky[0].slice(), bot: s.biome.sky[1].slice() }; };     // no cross-fade from the old place: it showed the old floor through the new one
   if (id === 'lair') { s.tier = TIERS.length; s.lair = null; enterLair(false); clearField(); snap(); return; }
@@ -441,7 +442,7 @@ function drawMenu(dt) {
   ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
   ctx.font = '600 30px system-ui, sans-serif'; ctx.fillText(swapMode ? 'Change your build' : 'Choose your build', W / 2, 52);
   ctx.font = '15px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.6)';
-  ctx.fillText(swapMode ? 'Hearts carry over. Esc keeps your current build' : 'Click one, or press its number', W / 2, 76);
+  ctx.fillText(swapMode ? 'Hearts carry over. Esc keeps your current build' : pendingChal ? 'Daily challenge  ·  ' + dayLabel(pendingChal.day) + '  ·  Esc goes back' : 'Click one, or press its number', W / 2, 76);
 
   BUILDS.forEach((b, i) => {
     const r = cardRect(i), sel = i === menuSel;
@@ -481,6 +482,9 @@ function loop(now) {
   if (mode === 'play' && devArmed && !state.over && !paused) { devArmed = false; devToast = 0; devOpen = true; pauseGame(); }      // typed cheeseburger outside a run: open the grid as soon as play starts
   try {
   if (mode === 'menu') drawMenu(dt);
+  else if (mode === 'home') drawHome(dt);
+  else if (mode === 'archive') drawArchive(dt);
+  else if (mode === 'result') { draw(); drawResult(); }
   else if (mode === 'play') {
     if (paused) { draw(); drawPause(); }
     else if (resumeT > 0) { resumeT -= dt; draw(); drawCountdown(); }

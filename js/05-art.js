@@ -1130,9 +1130,10 @@ function drawArena(s) {                                   // the whole fight: fl
 }
 // Progress bar along the top: one segment per checkpoint tier (proportional to its length), four biome ticks in each, and a last segment for the dragon.
 const TIER_LEN = SEG_LEN.map(l => l * 4), RUN_LEN = TIER_LEN.reduce((a, b) => a + b, 0);
-function runPct(s) { return s.lair ? 100 : Math.floor(clamp(s.dist / RUN_LEN, 0, 1) * 99); }
+function runPct(s) { if (s.chal && s.chal.len) return Math.floor(clamp((s.dist - s.chal.dist0) / s.chal.len, 0, 1) * 99); return s.lair ? 100 : Math.floor(clamp(s.dist / RUN_LEN, 0, 1) * 99); }
 function biomePct(s) { const len = SEG_LEN[Math.min(s.tier, TIERS.length - 1)]; return Math.floor(clamp(1 - (s.segEnd - s.dist) / len, 0, 1) * 100); }
 function drawProgress(s) {
+  if (s.chal && s.chal.level) { drawChalProgress(s); return; }
   const L = s.lair, x0 = 8, y = 67, h = 10, gap = 3, lairW = 0.06;
   const usable = W - 16 - gap * TIER_LEN.length, accent = (s.biome.amb && s.biome.amb.color) || '#fff';
   s.far = Math.max(s.far || 0, s.dist);

@@ -23,7 +23,7 @@ const hazGap = dif => Math.max(900, 2450 - 210 * dif);   // ground distance betw
 function updateHazards(dt, dy) {
   const s = state, B = s.biome;
   if (s.lair) { s.haz = []; return; }
-  if (B.haz && B.haz.length) {
+  if (!replaying(s) && B.haz && B.haz.length) {
     s.hzNext -= dy;
     if (s.hzNext <= 0 && s.obstacles.some(o => o.y < 140)) s.hzNext = 40;      // a row has only just appeared: wait, so the two never share a gap
     if (s.hzNext <= 0) {

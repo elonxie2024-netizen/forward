@@ -312,8 +312,8 @@ function tornadoDrawDebris(x, y, d, t) {
 HZ.tornado = {
   label: 'Tornado', tip: 'It drags you sideways; a glowing chunk marks the line it is about to fling.', w: 1, max: 2, minDif: .4, gap: 1.2,
   spawn(s, dif) {
-    const rn = mk((Math.random() * 1e9) | 0), n = 6 + Math.floor(dif * .8);
-    addHaz('tornado', { x: 80 + Math.random() * 320, y: -190, vx: (Math.random() < .5 ? -1 : 1) * (28 + 8 * dif), R: 160 + 10 * dif, w: 1.9 + .15 * dif, deb: Array.from({ length: n }, () => tornadoNewDebris(rn)), mk: null, fl: 2.4, proj: [], dif, margin: 300, rn });
+    const rnSeed = (Math.random() * 1e9) | 0, rn = mk(rnSeed), n = 6 + Math.floor(dif * .8);
+    addHaz('tornado', { x: 80 + Math.random() * 320, y: -190, vx: (Math.random() < .5 ? -1 : 1) * (28 + 8 * dif), R: 160 + 10 * dif, w: 1.9 + .15 * dif, deb: Array.from({ length: n }, () => tornadoNewDebris(rn)), mk: null, fl: 2.4, proj: [], dif, margin: 300, rn, rnSeed });
   },
   update(h, s, dt, dy) {
     h.x += h.vx * dt; h.y += 30 * dt; if (h.x < 70) h.vx = Math.abs(h.vx); if (h.x > W - 70) h.vx = -Math.abs(h.vx);

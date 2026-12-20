@@ -7,7 +7,7 @@ const W = cv.width, H = cv.height, TAU = Math.PI * 2, CELL = 40;
 let state, keys = {}, mouseX = null, mouseY = 0, aimX = W / 2, aimY = 150;
 let diag = null;
 let paused = false, resumeT = 0, devOpen = false, typed = '', devArmed = false, devToast = 0;       // pause, the resume countdown, the dev biome menu, and the last keys typed
-let mode = 'menu', menuSel = 0;      // 'menu' build select | 'play' | 'debrief' checkpoint screen | 'victory'
+let mode = 'home', menuSel = 0;      // 'menu' build select | 'play' | 'debrief' checkpoint screen | 'victory'
 
 // ================= tuning =================
 const SEG_LEN = [8800, 9900, 11000, 12100, 13200];   // distance per biome, grows each tier
@@ -147,7 +147,7 @@ function cardAt(x, y) {
 }
 // At later checkpoints the debrief offers the build menu again (hearts carry over).
 let swapMode = false;
-function startBuild(i) { build = BUILDS[i]; menuSel = i; swapMode = false; reset(); mode = 'debrief'; warmFloors(state.order); }
+function startBuild(i) { build = BUILDS[i]; menuSel = i; swapMode = false; if (pendingChal) { const p = pendingChal; pendingChal = null; startChallenge(p.kind, p.day); return; } reset(); mode = 'debrief'; warmFloors(state.order); }
 function openSwap() { swapMode = true; menuSel = BUILDS.indexOf(build); mode = 'menu'; }
 function pickBuild(i) {
   if (!swapMode || state.cp.tier === 0) { startBuild(i); return; }   // at the starting line, a new pick is just a fresh start
@@ -203,12 +203,14 @@ addEventListener('keydown', e => {
   if (k.length === 1) { typed = (typed + k).slice(-12); if (typed === 'cheeseburger') { typed = ''; if (mode === 'play' && !state.over) { devOpen = true; pauseGame(); return; } devArmed = true; devToast = 4; } }
   if (mode === 'play' && !state.over && (k === 'Escape' || k === 'p')) { togglePause(); e.preventDefault(); return; }
   if (mode === 'play' && (paused || resumeT > 0)) { e.preventDefault(); return; }
+  if (modesKey(k)) { e.preventDefault(); return; }
   if (mode === 'menu') {
     if (/^[1-9]$/.test(k) && BUILDS[k - 1]) pickBuild(k - 1);
     else if (k === 'ArrowUp' || k === 'w') menuSel = (menuSel + BUILDS.length - 1) % BUILDS.length;
     else if (k === 'ArrowDown' || k === 's') menuSel = (menuSel + 1) % BUILDS.length;
     else if (k === ' ' || k === 'Enter') pickBuild(menuSel);
     else if (k === 'Escape' && swapMode) { swapMode = false; mode = 'debrief'; }          // keep the current build
+    else if (k === 'Escape') { pendingChal = null; mode = 'home'; }
   } else if (mode === 'debrief') {
     if (k === ' ' || k === 'Enter') advanceDebrief();
     else if (k === 'ArrowLeft' || k === 'Backspace') dPage = Math.max(0, dPage - 1);
@@ -216,14 +218,14 @@ addEventListener('keydown', e => {
     else if (k === 'p') buyPotion();
     else if (k === 'Escape' && state.cp.tier === 0) mode = 'menu';
   } else if (mode === 'victory') {
-    if (k === ' ' || k === 'Enter' || k === 'Escape') mode = 'menu';
+    if (k === ' ' || k === 'Enter' || k === 'Escape') mode = 'home';
   } else {
     if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'a' || k === 'd' || (state.lair && (k === 'ArrowUp' || k === 'ArrowDown' || k === 'w' || k === 's'))) mouseX = null;
     if (state.lair && state.lair.card) { if (k === ' ' || k === 'Enter') closeCard(); }
     else if (inBT() && (k === ' ' || k === 'Enter')) fireShot();
     else if (state.over) {
       if (k === ' ' || k === 'Enter') respawn();                 // continue
-      else if (k === 'Escape') mode = 'menu';       // back to build select
+      else if (k === 'Escape') mode = 'home';       // back to the main menu
     }
   }
   if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
@@ -233,6 +235,7 @@ addEventListener('keyup', e => keys[e.key.length === 1 ? e.key.toLowerCase() : e
 let mouseFwd = false, mouseBack = false;
 cv.addEventListener('mousedown', e => {
   if (mode === 'play' && (paused || resumeT > 0)) { if (paused) pauseClick(...canvasPos(e)); return; }
+  if (mode === 'home' || mode === 'archive' || mode === 'result') { modesClick(...canvasPos(e)); return; }
   if (mode === 'menu') { const [x, y] = canvasPos(e); const i = cardAt(x, y); if (i >= 0) pickBuild(i); return; }
   if (mode === 'debrief') {
     const [x, y] = canvasPos(e), b = SWAP_BTN, pb = POTION_BTN;
@@ -240,8 +243,8 @@ cv.addEventListener('mousedown', e => {
     if (dPage === 0 && state.cp.tier < TIERS.length && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) openSwap(); else advanceDebrief();
     return;
   }
-  if (mode === 'victory') { mode = 'menu'; return; }
-  if (state.over) { const [x, y] = canvasPos(e), d = DEATH_SWAP; if (x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h && !state.lair) { respawn(); openSwap(); } else respawn(); return; }   // swap builds at the checkpoint, never a fresh run
+  if (mode === 'victory') { mode = 'home'; return; }
+  if (state.over) { const [x, y] = canvasPos(e), d = DEATH_SWAP; if (x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h && !state.lair && !state.chal) { respawn(); openSwap(); } else respawn(); return; }   // swap builds at the checkpoint, never a fresh run
   if (state.lair && state.lair.card) { closeCard(); return; }
   if (inBT()) { if (e.button === 0) fireShot(); return; }
   if (e.button === 0) mouseFwd = true;

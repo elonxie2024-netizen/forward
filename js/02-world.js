@@ -235,7 +235,7 @@ function biomeHeal() {                                   // half a heart back at
 function advanceSegment() {
   const s = state;
   s.bi++;
-  if (s.bi >= s.order.length) { reachCheckpoint(); return; }
+  if (s.bi >= s.order.length) { if (s.chal) challengeDone(); else reachCheckpoint(); return; }
   s.segEnd += SEG_LEN[s.tier]; setBiome(BIOMES[s.order[s.bi]]); biomeHeal();
 }
 
@@ -270,6 +270,7 @@ function rankFor(norm) { for (const [l, t] of RANKS) if (norm >= t) return l; re
 function die() {
   const s = state;
   s.deaths++;
+  if (s.chal) { s.over = true; s.deathKind = 'chal'; s.bursts.push({ x: s.px, y: s.py, t: 0, big: true }); return; }      // a challenge has no checkpoints: it simply starts again
   if (s.lair) { s.bossRetries++; s.over = true; s.deathKind = 'boss'; }
   else if (!s.wind) {                                  // second wind: one free respawn in place per tier attempt
     s.wind = true; s.armor = 0; s.hp = s.cp.restartHp; s.inv = SECOND_WIND_IMMUNITY; s.obstacles = []; s.haz = []; s.hurt = 0.5;
@@ -280,6 +281,7 @@ function die() {
 }
 
 function respawn() {                                   // from the death screen: back to the checkpoint briefing, not straight into the run
+  if (state.chal) { startChallenge(state.chal.kind, state.chal.day); return; }
   const s = state, cp = s.cp;
   s.over = false; s.inv = 2; s.px = W / 2; s.vx = 0; s.trail = []; s.floats = [];
   if (s.lair) {                                        // the lair briefing again before the retry

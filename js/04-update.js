@@ -80,8 +80,9 @@ function update(rdt) {
   for (const p of s.trail) { p.y += dy; p.t += dt; }
   s.trail = s.trail.filter(p => p.t < 0.45);
 
-  if (!L) s.nextSpawn -= dy;                            // the volcano arena has no blocks
-  if (s.nextSpawn <= 0) {
+  if (replaying(s)) replayEvents(s, dy);                // a master level brings in exactly what was recorded
+  else if (!L) s.nextSpawn -= dy;                       // the volcano arena has no blocks
+  if (!replaying(s) && s.nextSpawn <= 0) {
     spawnRow();
     if (s.clusterLeft > 0) { s.clusterLeft--; s.nextSpawn = 130; }
     else s.nextSpawn = rowBaseAt(diffNow()) * (s.biome.gap || 1) + Math.random() * 120;

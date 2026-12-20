@@ -2,11 +2,20 @@
 
 ### PLAY HERE: https://elonxie2024-netizen.github.io/forward
 
-Or download `index.html` and open it in your browser. There's nothing to install.
+Or download the whole repository and open `index.html` in your browser (keep the `js` and `levels` folders next to it). There's nothing to install.
 
 ## About
 
 Forward is a top-down runner. Your ship never stops moving up the screen: dodge what's in the way, collect what you can, survive five tiers of biomes, then face the volcano dragon.
+
+## Ways to play
+
+- **Normal Run:** random every time. Five tiers, then the dragon.
+- **Daily Challenge:** one hand-picked level a day, the same for everyone. It changes at midnight UTC. Clear it to build a streak and earn shards. Pick any build.
+- **Archive:** every past daily, playable any time. Only today's daily counts toward your streak.
+- Weekly challenges, a weekly gauntlet biome and skins are on the way.
+
+Your clears, streak and shards are saved in your browser.
 
 ## Controls
 
