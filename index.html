@@ -41,7 +41,7 @@
 <li>The Moon, Deep Space, The Grid, The Ashlands</li>
 </ol>
 <h2>Pickups, checkpoints and the boss</h2>
-<p>Hearts are health. Diamonds are points, and chaining them gives a bonus. Green and silver pluses heal you but run away. Checkpoints between tiers brief you on the hazards ahead and sell a potion. Dying returns you to the last checkpoint. Against the dragon, collect diamonds to charge your shot, dodge the attacks marked on the ground, then aim at its heart-stone in bullet time. Three hits win, and a retry keeps the phase you reached. Ranks run from D to S.</p>
+<p>Hearts are health. Diamonds are points, and chaining them gives a bonus. Green and silver pluses heal you but run away. Checkpoints between tiers brief you on the hazards ahead and sell a potion. Dying returns you to the last checkpoint. The dragon is a long fight: collect diamonds to charge your shot, then aim at its heart-stone in bullet time. Watch how it moves before it strikes. A retry keeps the wounds you dealt. Ranks run from D to S.</p>
 <h2>Hazards</h2>
 <ul>
 <li>Falling Limbs: A growing shadow marks where a branch crashes down; leave the circle and the shock ring around it.</li>
@@ -113,10 +113,10 @@ const LONG_CHAIN_RATE = 0.05;              // default chance a chain is a rare e
 const SECOND_WIND_IMMUNITY = 2.5;
 const HIT_GRACE = 0.15;                     // extra seconds of protection after any hit, on top of the build's own
 // boss
-const BOSS_HITS = 3;                       // successful shots to win, one per phase
+const BOSS_HITS = 5;                       // successful shots to win
 const BT_TIME = 3, BT_SLOW = 0.1;          // bullet time: real seconds to aim, and the world's speed during it
-const R_HIT = 60, R_PERFECT = 22;          // weak-spot hit zone / perfect zone (px). The stone also drifts while you aim
-const METER = { blue: 0.029, gold: 0.09, chain: 0.065, hit: -0.08, heavy: -0.15, miss: 0.5 };   // about 18 seconds of decent play per charge; a miss costs half
+const R_HIT = 60, R_PERFECT = 22;          // weak-spot hit zone / perfect zone (px) before any wounds: both shrink with the stone
+const METER = { blue: 0.016, gold: 0.05, chain: 0.036, hit: -0.08, heavy: -0.15, miss: 0.5 };   // about half a minute of decent play per charge; a miss costs half
 const PENALTY_PER_RETRY = 0.03, PENALTY_CAP = 0.30;   // every fall (back to a checkpoint, or a boss retry) costs % of the final score, capped
 const rankMult = () => (1 + build.score) / 2;          // ranks count half of a build's multiplier: risk is rewarded without deciding the rank by itself
 // rank thresholds on the rank score (half the build multiplier, see rankMult). Provisional: tune once real runs exist.
@@ -496,7 +496,7 @@ function checkChain(ch) {
   const s = state;
   if (s.lair) {                                        // in the lair there are no points: a clean chain fills the meter
     s.lair.meter = Math.min(1, s.lair.meter + METER.chain);
-    s.floats.push({ x: s.px, y: s.py - 30, t: 0, text: 'CLEAN CHAIN  +charge', color: '#ffe066' });
+    s.floats.push({ x: s.px, y: s.py - 30, t: 0, text: 'CLEAN CHAIN', color: '#ffe066' });
   } else {
     s.coinScore += ch.earned; s.normScore += ch.earnedN;   // doubles the chain
     s.floats.push({ x: s.px, y: s.py - 30, t: 0, text: 'CLEAN CHAIN x2  +' + ch.earned, color: '#ffe066' });
@@ -643,30 +643,31 @@ function respawn() {                                   // from the death screen:
 }
 
 // ================= boss: the volcano dragon =================
-// Three phases, one per successful shot. One attack at a time, each marked on the ground for at least a second before it can hurt.
-const phaseOf = L => Math.min(BOSS_HITS, L.hits + 1);
+// Five good shots, four phases. The only warnings are in the world itself: how the dragon moves, what colour it glows, what the ground does.
+// An attack is a list of timed events on the ship's line. The same list drives the hits, the pictures, and a check that a way through exists.
+const phaseOf = L => Math.min(4, L.hits + 1);
 const HEART_Y = 200, MOUTH_Y = 318;
-const BOSS_GAP = [1.7, 1.3, 0.9];                        // breathing room between attacks, by phase
-const BOSS_CHAIN = [2.1, 2.0, 1.9];                      // seconds between diamond chains
-const POOL_R = 48, BLACK_HALF = 65, SWEEP = 270;
-const ATTACKS = {                                        // tell = warning (by phase), act = seconds it can hurt, dmg in half-hearts: the harder to dodge, the less it hurts
-  spread: { tell: [1.3, 1.15, 1.05], act: 0.75, dmg: 1, name: 'FIREBALLS', sub: 'stand in a gap' },
-  pools:  { tell: [1.4, 1.25, 1.1],  act: 0.6,  dmg: 2, name: 'LAVA POOLS', sub: 'step off the rings' },
-  breath: { tell: [1.4, 1.25, 1.1],  act: 1.3,  dmg: 2, name: 'FLAME SWEEP', sub: 'go to the safe side' },
-  black:  { tell: [1.9, 1.75, 1.6],  act: 0.6,  dmg: 4, name: 'BLACK FIRE', sub: 'leave the dark column' },
-};
+const BOSS_GAP = [0.9, 0.7, 0.55, 0.4];                  // breathing room between attacks, by phase
+const STONE = [1, 0.85, 0.72, 0.62, 0.54];               // every wound makes the heart-stone smaller, drawn and hit zone alike
+const BT_ROAM = [60, 75, 90, 105, 115], BT_SWING = 1.9;  // how far (px) and how fast (rad/s) the dragon swoops while you aim, by wounds dealt
+const stoneScale = L => STONE[Math.min(L.hits, STONE.length - 1)];
+const BOSS_PACE = [1, 0.95, 0.9, 0.85];                  // warnings get a little shorter
+const WARN_MIN = 1.05;
+const BOSS_NEW = [['fan', 'pools', 'sweep', 'meteors'], ['geysers', 'gust', 'tail', 'black'], ['spiral', 'ring', 'wisps'], ['dive']];   // what each phase adds
+const BOSS_COMBOS = [['fan', 'meteors'], ['sweep', 'meteors'], ['pools', 'fan'], ['gust', 'meteors'], ['tail', 'meteors'], ['geysers', 'wisps'], ['ring', 'pools'], ['spiral', 'wisps'], ['dive', 'fan']];
 const lairMouth = L => ({ x: L.dx + L.bx, y: MOUTH_Y + L.by });
 function weakPos(L) { return { x: L.dx + L.bx, y: HEART_Y + Math.sin(L.clock * 1.8) * 5 + L.by - L.recoil * 18 }; }   // the heart-stone
 
 function enterLair(retry) {
   const s = state, hits = retry && s.lair ? s.lair.hits : 0;             // a retry keeps the damage already done
   if (!retry) { s.lockedScore = Math.floor(s.distScore) + s.coinScore; s.lockedNorm = Math.floor(s.normScore); }   // score is locked from here on
-  s.lair = { hits, meter: 0, bt: null, atk: null, wait: 2.5, bag: [], n: 0, chainT: 0.3, clock: 0, sway: 0, dx: W / 2, bx: 0, by: 0, jaw: 0, recoil: 0, roar: null };
+  s.lair = { hits, meter: 0, bt: null, atk: null, wait: 2.5, bag: [], bagPhase: 0, n: 0, last: '', chainT: 0.3, clock: 0, sway: 0, dx: W / 2, bx: 0, by: 0, recoil: 0, roar: null,
+             pose: { hx: 0, hr: 0, hy: 0, jaw: 0, wing: 1, lean: 0, size: 1, glow: 0 }, look: 'calm', dive: 0, diveX: W / 2 };
   s.biome = BIOMES.lair; s.prev = null; s.fade = 1;
   s.hp = s.maxHp; s.armor = 0; s.inv = 2; s.over = false; s.ts = 1; s.speed = 280;
   s.cp = { tier: 'lair', restartHp: s.maxHp };
   clearField();
-  showBanner('The Volcano', retry ? 'Phase ' + (hits + 1) + ' again  ·  score -' + Math.round(penalty() * 100) + '%' : 'Collect diamonds. Dodge. Then strike.');
+  showBanner('The Volcano', retry ? 'score -' + Math.round(penalty() * 100) + '%' : '');
 }
 
 function bossChain() {                                   // diamonds charge the shot
@@ -678,42 +679,163 @@ function bossChain() {                                   // diamonds charge the 
   }
 }
 
-function bossAttack() {                                  // the three basic attacks in a shuffled round, black fire every fourth
-  const s = state, L = s.lair, p = phaseOf(L) - 1;
-  L.n++;
-  let type = 'black';
-  if (L.n % 4) {
-    if (!L.bag.length) L.bag = ['spread', 'pools', 'breath'].sort(() => Math.random() - 0.5);
-    type = L.bag.pop();
-  }
-  const a = { type, t: 0, tell: ATTACKS[type].tell[p], act: ATTACKS[type].act, hit: false };
-  if (type === 'spread') {                               // two wide gaps, one in each half; fireballs everywhere else
-    const g1 = 85 + Math.random() * 80, g2 = 315 + Math.random() * 80, xs = [];
-    for (let x = g1 - 75; x > 0; x -= 56) xs.push(x);
-    for (let x = g2 + 75; x < W; x += 56) xs.push(x);
-    const lo = g1 + 75, hi = g2 - 75, n = Math.ceil((hi - lo) / 56);
-    for (let i = 0; i <= n; i++) xs.push(n ? lo + (hi - lo) * i / n : lo);
-    a.gaps = [g1, g2]; a.xs = xs; a.from = lairMouth(L);
-  } else if (type === 'pools') {                         // one under you, the rest far enough apart to leave room between
-    const first = clamp(s.px, POOL_R, W - POOL_R), xs = [first];
-    for (let i = 0; i < 40 && xs.length < 3; i++) { const x = POOL_R + Math.random() * (W - 2 * POOL_R); if (xs.every(q => Math.abs(q - x) >= 165)) xs.push(x); }
-    if (xs.length < 2) xs.push(first < W / 2 ? first + 190 : first - 190);
-    a.xs = xs;
-  } else if (type === 'breath') a.dir = s.px < W / 2 ? 1 : -1;       // sweeps in from your side: the far side is safe
-  else a.x = clamp(s.px, BLACK_HALF, W - BLACK_HALF);
-  return a;
+// ---------- the attacks ----------
+// Events: ball (flies from x0,y0 to X on the ship's line, arriving after T), zone (a stretch of the line, centre a to b, dangerous from t0 to t1), wisp (homes, then falls).
+const smooth = u => u * u * (3 - 2 * u);
+const ball = (t0, T, X, look, dmg, x0 = W / 2, y0 = MOUTH_Y) => ({ k: 'ball', t0, T, x0, y0, X, look, dmg });
+const zone = (t0, t1, a, half, look, dmg, b = a) => ({ k: 'zone', t0, t1, a, b, half, look, dmg });
+const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
+const sideOf = x => x < W / 2 ? -1 : 1;                  // -1 left, 1 right
+
+function wallOfFire(ev, t, T, px, look, dmg, from, gaps) {       // balls all along the line, except two wide openings
+  const [g1, g2] = gaps, xs = [];
+  const step = 2 * (10 + state.r * 0.7) - 2;                // no slivers to hide in: the openings are the way through
+  for (let x = g1 - 75; x > 0; x -= step) xs.push(x);
+  for (let x = g2 + 75; x < W; x += step) xs.push(x);
+  const lo = g1 + 75, hi = g2 - 75, n = Math.max(1, Math.ceil((hi - lo) / step));
+  for (let i = 0; i <= n; i++) xs.push(lo + (hi - lo) * i / n);
+  for (const X of xs) ev.push(ball(t, T(X), X, look, dmg, from.x, from.y));
+}
+function openings(px) {                                  // one in each half, never where you already stand
+  for (let i = 0; i < 30; i++) { const g = [rnd(60, 210), rnd(270, 420)]; if (g[1] - g[0] >= 150 && g.every(x => Math.abs(x - px) > 72)) return g; }
+  return px < 240 ? [60, 395] : [85, 420];
 }
 
-const sweepX = a => { const u = clamp((a.t - a.tell) / a.act, 0, 1), x = -30 + (SWEEP + 30) * u * u * (3 - 2 * u); return a.dir > 0 ? x : W - x; };
-function spreadAt(a, X) {                                // where the fireball aimed at X is now
-  const u = (a.t - a.tell) / a.act;
-  return { x: a.from.x + (X - a.from.x) * u, y: a.from.y + (state.py - a.from.y) * u };
+const ATTACKS = {                                        // warn = seconds of hints before anything can hurt; dmg in half-hearts: the harder to dodge, the less it hurts
+  fan: { warn: 1.3, build(ev, w, p, px, L) {
+    for (let i = 0; i < (p >= 3 ? 3 : 2); i++) wallOfFire(ev, w + i * 0.75, () => 0.8, i ? -999 : px, 'fire', 1, lairMouth(L), openings(i ? rnd(40, 440) : px));
+  } },
+  pools: { warn: 1.4, build(ev, w, p, px) {
+    const set = (t, first) => { const xs = [first];
+      for (let i = 0; i < 60 && xs.length < 3; i++) { const x = rnd(46, W - 46); if (xs.every(q => Math.abs(q - x) >= 150)) xs.push(x); }
+      for (const x of xs) ev.push(zone(t, t + 0.55, x, 44, 'pool', 2)); };
+    const first = clamp(px, 46, W - 46); set(w, first);
+    if (p >= 2) set(w + 1.05, first < W / 2 ? first + 88 : first - 88);
+    if (p >= 4) set(w + 2.1, first);
+  } },
+  sweep: { warn: 1.4, build(ev, w, p, px, L, a) {
+    const d = sideOf(px), edge = v => d < 0 ? v : W - v; a.side = d;
+    ev.push(zone(w, w + 1.3, edge(-30), 26, 'beam', 2, edge(290)));
+    if (p >= 3) ev.push(zone(w + 2.3, w + 3.5, edge(W + 30), 26, 'beam', 2, edge(200)));
+  } },
+  meteors: { warn: 1.2, build(ev, w, p, px) {
+    for (let i = 0; i < 8 + 2 * p; i++) { const X = i % 4 === 0 ? px : rnd(24, W - 24); ev.push(ball(w - 0.9 + i * 0.24, 0.95, X, 'meteor', 1, X - 70, -40)); }
+  } },
+  geysers: { warn: 1.3, build(ev, w, p, px, L, a) {
+    const d = sideOf(px); a.side = d;
+    const wave = (t, dir, near) => {
+      let hole = 0; for (let i = 0; i < 30; i++) { hole = clamp(near + rnd(-160, 160), 60, W - 60); if (Math.abs(hole - px) > 70) break; }
+      for (let i = 0; i < 10; i++) { const x = 24 + i * 48; if (Math.abs(x - hole) < 50) continue; ev.push(zone(t + (dir < 0 ? i : 9 - i) * 0.13, t + (dir < 0 ? i : 9 - i) * 0.13 + 0.4, x, 21, 'geyser', 2)); }
+      return hole;
+    };
+    const h = wave(w, d, px);
+    if (p >= 3) wave(w + 1.9, -d, h);
+  } },
+  gust: { warn: 1.2, build(ev, w, p, px, L, a) {
+    const d = px < 120 ? 1 : px > W - 120 ? -1 : Math.random() < 0.5 ? -1 : 1; a.side = d;       // d = the way the wind blows
+    a.push = { t0: w - 0.35, t1: w + 2.6, v: d * (100 + 8 * p) };
+    ev.push(zone(w + 0.35, w + 2.6, d < 0 ? 0 : W, 115, 'fissure', 2));
+    for (let i = 0; i < p; i++) ev.push(ball(w + 0.1 + i * 0.45, 0.85, rnd(110, W - 110), 'fire', 1, rnd(150, 330), MOUTH_Y));
+  } },
+  tail: { warn: 1.7, build(ev, w, p, px, L, a) {
+    const d = sideOf(px); a.side = d;
+    const slam = (t, side) => ev.push(zone(t, t + 0.35, side < 0 ? 125 : W - 125, 130, 'tail', 2));
+    slam(w, d); slam(w + 1.15, -d);
+    if (p >= 3) slam(w + 2.3, d);
+  } },
+  black: { warn: 1.8, build(ev, w, p, px) { ev.push(zone(w, w + 0.7, clamp(px, 65, W - 65), 65, 'black', 4)); } },
+  spiral: { warn: 1.3, build(ev, w, p, px, L, a) {
+    const d = Math.random() < 0.5 ? -1 : 1, phi = Math.asin(clamp((px - 240) / 205, -1, 1)) * d; a.side = d;    // the first ember is aimed at you
+    for (let i = 0; i < 12 + 2 * p; i++) ev.push(ball(w - 0.8 + i * 0.17, 0.85, 240 + d * 205 * Math.sin(phi + i * 0.43), i % 2 ? 'ember' : 'fire', 1, L.dx, MOUTH_Y));
+  } },
+  ring: { warn: 1.4, build(ev, w, p, px, L) {
+    const from = { x: L.dx, y: MOUTH_Y }, T = X => Math.hypot(X - from.x, 710 - from.y) / 430;
+    for (let i = 0; i < (p >= 4 ? 3 : 2); i++) wallOfFire(ev, w - 0.5 + i * 0.85, T, i ? -999 : px, 'ring', 1, from, openings(i ? rnd(40, 440) : px));
+  } },
+  wisps: { warn: 1.2, build(ev, w, p, px, L) {
+    for (let i = 0; i < 2 + p; i++) ev.push({ k: 'wisp', t0: w - 0.3 + i * 0.6, x: L.dx + (i % 2 ? 130 : -130), y: 270, look: 'wisp', dmg: 1, born: false });
+  } },
+  dive: { warn: 1.3, build(ev, w, p, px, L, a) {
+    const x = clamp(px, 100, W - 100); a.x = x;
+    ev.push(zone(w + 0.2, w + 0.65, x, 96, 'dive', 2));
+    for (const sg of [-1, 1]) ev.push(zone(w + 1.25, w + 1.75, clamp(x + sg * 190, 30, W - 30), 34, 'pool', 2));
+  } },
+};
+
+// what can hurt at time t: [centre, half-width] pairs (before the ship's own size is added)
+function eventAt(e, t) {
+  if (e.k === 'zone') return t < e.t0 || t > e.t1 ? null : [e.a + (e.b - e.a) * smooth((t - e.t0) / (e.t1 - e.t0)), e.half];
+  const u = (t - e.t0) / e.T;
+  if (u < 0 || u > 1.12 || Math.abs(e.y0 + (710 - e.y0) * u - 710) > 20) return null;
+  return [e.x0 + (e.X - e.x0) * u, 10];
+}
+const reachOf = (e, half, r) => half + r * (e.k === 'zone' ? 0.4 : 0.7);
+
+// Is there a way through, for a ship moving no faster than a sluggish Tank, after taking a moment to react? Returns the table of safe places, or null.
+function planSafe(a, r, x0, delay, margin = 3, from = 0) {
+  const DT = 0.04, CW = 10, M = Math.floor((W - 2 * r) / CW) + 1, N = Math.max(2, Math.ceil((a.end - from) / DT) + 1);
+  const bad = Array.from({ length: N }, () => new Uint8Array(M));
+  for (let n = 0; n < N; n++) { const t = from + n * DT;
+    for (const e of a.ev) { if (e.k === 'wisp') continue; const h = eventAt(e, t); if (!h) continue;
+      const w = reachOf(e, h[1], r) + margin;
+      for (let i = Math.max(0, Math.ceil((h[0] - w - r) / CW)); i < M && r + i * CW < h[0] + w; i++) bad[n][i] = 1; } }
+  const V = Array.from({ length: N }, () => new Uint8Array(M)), delayN = Math.round(delay / DT);
+  const moves = n => {                                   // how many cells the ship can shift in one step, wind included
+    const t = from + n * DT, P = a.push && t >= a.push.t0 && t <= a.push.t1 ? a.push.v : 0;
+    const drift = Math.floor((n + 1) * Math.abs(P) * DT / CW) - Math.floor(n * Math.abs(P) * DT / CW), d = P < 0 ? -drift : drift;
+    if (n < delayN) return [d];
+    if (!P) return [0, -1, 1];
+    return [d, d - 1, d + 1].filter(v => Math.abs(v) <= 1 || Math.sign(v) === Math.sign(P));
+  };
+  for (let i = 0; i < M; i++) V[N - 1][i] = bad[N - 1][i] ? 0 : 1;
+  for (let n = N - 2; n >= 0; n--) { const mv = moves(n);
+    for (let i = 0; i < M; i++) if (!bad[n][i] && mv.some(d => V[n + 1][clamp(i + d, 0, M - 1)])) V[n][i] = 1; }
+  const start = clamp(Math.round((x0 - r) / CW), 0, M - 1);
+  return V[0][start] ? { V, moves, start, DT, CW, M, N, from } : null;
+}
+
+function makeAttack(types, p, px) {
+  const L = state.lair, a = { types, t: 0, ev: [], side: 0, push: null, x: px, warn: 0 };
+  let offset = 0;
+  for (const type of types) {
+    const def = ATTACKS[type], w = Math.max(WARN_MIN, def.warn * BOSS_PACE[p - 1]), ev = [];
+    def.build(ev, w, p, px, L, a);
+    for (const e of ev) { e.t0 += offset; if (e.t1 !== undefined) e.t1 += offset; e.type = type; }
+    a.ev.push(...ev);
+    if (!offset) a.warn = w;
+    offset += 0.9;
+  }
+  a.end = Math.max(...a.ev.map(e => e.k === 'ball' ? e.t0 + e.T * 1.12 : e.k === 'zone' ? e.t1 : e.t0 + 2.3)) + 0.1;
+  return a;
+}
+function fairAttack(types, p) {                          // only ever send an attack that leaves a way through
+  const s = state;
+  for (let i = 0; i < 12; i++) {
+    const a = makeAttack(i < 8 ? types : types.slice(0, 1), p, s.px);
+    if (planSafe(a, s.r, s.px, 0.45, 6)) return a;          // with a little room to spare
+  }
+  return makeAttack(['meteors'], 1, s.px);
+}
+
+function bossAttack() {                                  // new tricks first in each phase, then everything learned, and pairs at the end
+  const s = state, L = s.lair, p = phaseOf(L);
+  L.n++;
+  if (L.bagPhase !== p) { L.bagPhase = p; L.bag = BOSS_NEW[p - 1].slice().sort(() => Math.random() - 0.5); }
+  if (!L.bag.length) {
+    const known = BOSS_NEW.slice(0, p).flat().sort(() => Math.random() - 0.5);
+    L.bag = p < 4 ? known : known.slice(0, 7).concat(BOSS_COMBOS.slice().sort(() => Math.random() - 0.5).slice(0, 5)).sort(() => Math.random() - 0.5);
+  }
+  let pick = L.bag.pop();
+  if (p === 4 && !Array.isArray(pick) && Math.random() < 0.35) pick = BOSS_COMBOS.find(c => c[0] === pick) || pick;
+  const types = Array.isArray(pick) ? pick : [pick];
+  L.last = types[0];
+  return fairAttack(types, p);
 }
 
 function bossHurt(units) {
   const s = state, L = s.lair;
   if (s.inv > 0 || s.over || s.win) return false;
-  takeHit(units); s.inv = Math.max(build.inv, 1.2) + HIT_GRACE; s.hurt = 0.35;
+  takeHit(units); s.inv = Math.max(build.inv, 1.1) + HIT_GRACE; s.hurt = 0.35;
   L.meter = Math.max(0, L.meter + (units >= 4 ? METER.heavy : METER.hit));
   s.bursts.push({ x: s.px, y: s.py, t: 0, big: true });
   return true;
@@ -722,56 +844,88 @@ function bossHurt(units) {
 function stepAttack(a, dt) {
   const s = state;
   a.t += dt;
-  if (a.type === 'black' && a.t < a.tell * 0.35) a.x = clamp(s.px, BLACK_HALF, W - BLACK_HALF);   // follows you briefly, then stays put
-  if (a.hit || a.t < a.tell || a.t > a.tell + a.act) return;
-  const touch = a.type === 'spread' ? a.xs.some(X => { const f = spreadAt(a, X); return Math.hypot(f.x - s.px, f.y - s.py) < 14 + s.r * 0.8; })
-    : a.type === 'pools' ? a.xs.some(x => Math.abs(s.px - x) < POOL_R + s.r * 0.4)
-    : a.type === 'breath' ? Math.abs(s.px - sweepX(a)) < 26 + s.r * 0.4
-    : Math.abs(s.px - a.x) < BLACK_HALF + s.r * 0.4;
-  if (touch && bossHurt(ATTACKS[a.type].dmg)) a.hit = true;
+  for (const e of a.ev) {
+    if (e.look === 'black' && a.t < e.t0 * 0.4) e.a = e.b = clamp(s.px, 65, W - 65);      // follows you briefly, then stays put
+    if (e.k === 'wisp') {
+      const age = a.t - e.t0; if (age < 0 || e.dead) continue;
+      e.born = true; e.y += 215 * dt * Math.min(1, 0.4 + age);
+      if (e.y < 590) e.x += clamp(s.px - e.x, -150 * dt, 150 * dt);            // homes, then commits
+      if (Math.hypot(e.x - s.px, e.y - s.py) < 11 + s.r * 0.7 && bossHurt(e.dmg)) e.dead = true;
+      if (e.y > H + 30) e.dead = true;
+      continue;
+    }
+    if (e.hit) continue;
+    const h = eventAt(e, a.t);
+    if (h && Math.abs(s.px - h[0]) < reachOf(e, h[1], s.r) && bossHurt(e.dmg)) e.hit = true;
+  }
+  if (a.push && a.t >= a.push.t0 && a.t <= a.push.t1) s.fx.push += a.push.v;
+}
+
+// how the dragon holds itself before and during each attack: the warning you learn to read
+const POSES = {
+  calm:    { eye: '#ffc61a', throat: null,      jaw: 0.1, hx: 0,  hr: 0,   hy: 0,   wing: 1,    lean: 0,    size: 1 },
+  fan:     { eye: '#ff9a1a', throat: '#ff8a1a', jaw: 1,   hx: 0,  hr: 0,   hy: 8,   wing: 1.05, lean: 0,    size: 1.03 },
+  pools:   { eye: '#ff4a1a', throat: '#c8200a', jaw: 0.2, hx: 0,  hr: 0,   hy: 26,  wing: 0.8,  lean: 0,    size: 1 },
+  sweep:   { eye: '#ffe680', throat: '#fff0a0', jaw: 0.8, hx: 48, hr: 0.5, hy: 0,   wing: 1,    lean: 0,    size: 1, sided: true },
+  meteors: { eye: '#ffffff', throat: '#ffb070', jaw: 0.6, hx: 0,  hr: 0,   hy: -30, wing: 1.3,  lean: 0,    size: 1 },
+  geysers: { eye: '#ffb000', throat: null,      jaw: 0.1, hx: 30, hr: 0.2, hy: 12,  wing: 0.9,  lean: 0.14, size: 1, sided: true },
+  gust:    { eye: '#bfe8ff', throat: null,      jaw: 0.3, hx: 0,  hr: 0,   hy: -8,  wing: 1.35, lean: 0.07, size: 1, sided: true, flap: true },
+  tail:    { eye: '#ff6a3a', throat: null,      jaw: 0.1, hx: -38, hr: -0.3, hy: 0, wing: 0.9,  lean: -0.17, size: 1, sided: true },
+  black:   { eye: '#b04aff', throat: '#3a0060', jaw: 1,   hx: 0,  hr: 0,   hy: -6,  wing: 0.55, lean: 0,    size: 0.96 },
+  spiral:  { eye: '#ff6ad0', throat: '#ff4aa0', jaw: 0.7, hx: 26, hr: 0.25, hy: 0,  wing: 1,    lean: 0,    size: 1, sway: true },
+  ring:    { eye: '#ff3040', throat: '#ff5020', jaw: 0,   hx: 0,  hr: 0,   hy: -18, wing: 0.7,  lean: 0,    size: 0.86 },
+  wisps:   { eye: '#4affc0', throat: '#20d090', jaw: 0.4, hx: 0,  hr: 0,   hy: -4,  wing: 1.15, lean: 0,    size: 1 },
+  dive:    { eye: '#ff2a2a', throat: null,      jaw: 0.3, hx: 0,  hr: 0,   hy: 10,  wing: 1.3,  lean: 0,    size: 1.1 },
+};
+function stepPose(L, rdt) {
+  const a = L.atk; L.look = a ? a.types[a.types.length > 1 && a.t > a.warn ? 1 : 0] : 'calm';
+  const P = POSES[L.look], k = Math.min(1, rdt * 5), q = L.pose, d = P.sided ? a.side : 1;
+  const sway = P.sway ? Math.sin(L.clock * 6) : 1;
+  const want = { hx: P.hx * d * sway, hr: -P.hr * d * sway, hy: P.hy, jaw: L.roar ? 1 : P.jaw, wing: P.wing + (P.flap ? 0.25 * Math.sin(L.clock * 11) : 0), lean: P.lean * d, size: P.size, glow: P.throat ? 1 : 0 };
+  for (const key in want) q[key] += (want[key] - q[key]) * k;
+  let dive = 0;
+  if (a && a.types.includes('dive')) { const e = a.ev.find(v => v.look === 'dive'), t = a.t;
+    dive = t < e.t0 - 0.25 ? -0.12 * clamp((t - 0.3) / (e.t0 - 0.55), 0, 1) : t < e.t0 ? smooth((t - e.t0 + 0.25) / 0.25) : t < e.t1 ? 1 : 1 - smooth(clamp((t - e.t1) / 0.6, 0, 1));
+    L.diveX = e.a; }
+  L.dive = dive;
 }
 
 function updateLair(dt, rdt) {
-  const s = state, L = s.lair, p = phaseOf(L) - 1;
-  L.clock += rdt; L.sway += dt * (0.45 + 0.1 * p);
-  L.dx = W / 2 + 55 * Math.sin(L.sway);
+  const s = state, L = s.lair, p = phaseOf(L);
+  L.clock += rdt; L.sway += dt * (0.4 + 0.12 * p);
+  L.dx = W / 2 + 50 * Math.sin(L.sway);
   L.recoil = Math.max(0, L.recoil - rdt * 1.6);
-  const busy = L.roar || (L.atk && L.atk.type !== 'pools');
-  L.jaw += ((busy ? 1 : 0.1) - L.jaw) * Math.min(1, rdt * 7);
+  stepPose(L, rdt);
   if (L.bt) {
     L.bt.t += rdt;
-    const amp = Math.min(1, L.bt.t * 3) * (10 + 7 * p);    // the stone writhes while you aim
-    L.bx = amp * Math.sin(L.bt.t * 2.6); L.by = amp * 0.55 * Math.sin(L.bt.t * 1.8 + 1);
+    const amp = smooth(Math.min(1, L.bt.t * 2)) * BT_ROAM[Math.min(L.hits, 4)], u = L.bt.t * BT_SWING;   // the whole dragon swoops, carrying the stone: a smooth, readable figure
+    L.bx = L.bt.dir * amp * Math.sin(u); L.by = amp * 0.22 * Math.sin(u * 2);
     if (L.bt.t >= BT_TIME) fireShot();
     return;
   }
-  const k = Math.min(1, rdt * 10); L.bx -= L.bx * k; L.by -= L.by * k;
+  const k = Math.min(1, rdt * 4); L.bx -= L.bx * k; L.by -= L.by * k;
   L.chainT -= dt;
-  if (L.chainT <= 0) { bossChain(); L.chainT = BOSS_CHAIN[p]; }
+  if (L.chainT <= 0) { bossChain(); L.chainT = 2.1; }
   if (L.roar) { L.roar.t += rdt; if (L.roar.t >= L.roar.dur) L.roar = null; return; }
   if (L.atk) {
     stepAttack(L.atk, dt);
-    if (L.atk.t >= L.atk.tell + L.atk.act + 0.2) { L.atk = null; L.wait = BOSS_GAP[p]; }
+    if (L.atk.t >= L.atk.end) { L.atk = null; L.wait = BOSS_GAP[p - 1]; }
   } else if (L.meter >= 1 && s.hp > 0) startBT();          // a full charge waits for the attack in progress to finish
   else { L.wait -= dt; if (L.wait <= 0) L.atk = bossAttack(); }
 }
-function startBT() {
-  const s = state;
-  s.lair.bt = { t: 0 };
-  s.floats.push({ x: W / 2, y: H / 2, t: 0, text: 'BULLET TIME', color: '#9ff' });
-}
+function startBT() { state.lair.bt = { t: 0, dir: Math.random() < 0.5 ? -1 : 1 }; }
 function fireShot() {
   const s = state, L = s.lair; if (!L || !L.bt) return;
   const wp = weakPos(L), d = Math.hypot(aimX - wp.x, aimY - wp.y);
+  const sc = stoneScale(L);
   L.bt = null;
-  if (d > R_HIT) { L.meter = METER.miss; L.wait = 0.8; s.floats.push({ x: aimX, y: aimY, t: 0, text: 'MISS', color: '#f88' }); return; }
+  if (d > R_HIT * sc) { L.meter = METER.miss; L.wait = 0.8; s.floats.push({ x: aimX, y: aimY, t: 0, text: 'MISS', color: '#f88' }); return; }
   L.hits++; L.meter = 0; L.recoil = 1; L.atk = null; L.roar = { t: 0, dur: 2.2 };
-  s.floats.push({ x: wp.x, y: 280, t: 0, text: d <= R_PERFECT ? 'PERFECT' : 'HIT', color: d <= R_PERFECT ? '#ffe066' : '#ffd2a8' });
+  s.floats.push({ x: wp.x, y: 280, t: 0, text: d <= R_PERFECT * sc ? 'PERFECT' : 'HIT', color: d <= R_PERFECT * sc ? '#ffe066' : '#ffd2a8' });
   s.bursts.push({ x: wp.x, y: wp.y, t: 0, big: true }, { x: wp.x, y: wp.y, t: 0, gold: true });
   if (L.hits >= BOSS_HITS) { s.win = true; s.winT = 0; return; }
-  L.wait = BOSS_GAP[phaseOf(L) - 1];
+  L.wait = 0.6;
   if (s.hp < s.maxHp) { s.hp = Math.min(s.maxHp, s.hp + 2); s.floats.push({ x: s.px, y: s.py - 30, t: 0, text: '+1 heart', color: '#ff8aa0' }); }
-  showBanner('Phase ' + phaseOf(L), 'The dragon gets faster');
 }
 
 // ================= ambient particles =================
@@ -1840,55 +1994,71 @@ function drawAmbient(s) {
 }
 
 // ================= the dragon fight's picture =================
-// Built to be cheap on the graphics chip: the dragon and the ship are painted once; every frame is only drawImage and flat fills.
+// Built to be cheap on the graphics chip: the dragon, its fire and the ship are painted once; every frame is only drawImage and flat fills.
 let bossArt = null, shipArt = null;
-function paintDragon() {                                 // a 460 x 260 picture, heart-stone at (230, 105), painted once
-  const c = document.createElement('canvas'); c.width = 460; c.height = 260;
-  const g = c.getContext('2d'); g.translate(230, 105); g.lineJoin = 'round'; g.lineCap = 'round';
-  const path = pts => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); };
-  const shape = (pts, fill, line = '#140306', w = 3) => { path(pts); g.fillStyle = fill; g.fill(); g.strokeStyle = line; g.lineWidth = w; g.stroke(); };
-  const rad = (x, y, r, stops) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); stops.forEach((col, i) => gr.addColorStop(i / (stops.length - 1), col)); return gr; };
-  for (const sg of [-1, 1]) {                            // wings
-    g.save(); g.scale(sg, 1);
-    shape([[30, -30], [92, -82], [150, -100], [222, -86], [196, -58], [210, -20], [168, -34], [164, 14], [126, -10], [106, 40], [78, 4], [40, 30]], rad(30, -20, 200, ['#a8341c', '#641019', '#2c050c']));
-    g.strokeStyle = '#d3ae86'; g.lineWidth = 6; g.beginPath(); g.moveTo(30, -30); g.lineTo(92, -82); g.lineTo(150, -100); g.stroke();
-    g.lineWidth = 2.5; for (const [x, y] of [[222, -86], [210, -20], [164, 14], [106, 40]]) { g.beginPath(); g.moveTo(150, -100); g.quadraticCurveTo((150 + x) / 2 + 6, (y - 100) / 2 - 6, x, y); g.stroke(); }
-    shape([[146, -100], [158, -105], [158, -90]], '#ecdcb8', '#140306', 1.5);
-    g.restore();
-  }
-  shape([[-12, -58], [0, -100], [12, -58]], '#5a1412');   // tail tip rising behind
-  shape([[0, -84], [32, -66], [56, -30], [56, 10], [36, 46], [0, 60], [-36, 46], [-56, 10], [-56, -30], [-32, -66]], rad(-14, -26, 100, ['#a8382a', '#6a1a18', '#24060a']), '#140306', 4);
-  g.strokeStyle = 'rgba(255,150,90,.4)'; g.lineWidth = 1.5;
-  for (let row = 0; row < 6; row++) for (let i = -3; i <= 3; i++) { const x = i * 15 + (row % 2) * 7, y = -58 + row * 17; if (Math.hypot(x / 52, y / 72) < 0.9) { g.beginPath(); g.arc(x, y, 7, 0.3, Math.PI - 0.3); g.stroke(); } }
-  for (const sg of [-1, 1]) {                            // claws
-    g.save(); g.scale(sg, 1);
-    g.strokeStyle = '#4a1012'; g.lineWidth = 17; g.beginPath(); g.moveTo(40, 14); g.lineTo(76, 34); g.lineTo(80, 62); g.stroke();
-    for (const dx of [-10, 0, 10]) shape([[76 + dx, 62], [84 + dx, 62], [80 + dx * 1.5, 84]], '#e4d2ae', '#140306', 1.5);
-    g.restore();
-  }
-  g.fillStyle = rad(0, 0, 52, ['rgba(255,190,80,.95)', 'rgba(255,90,20,.55)', 'rgba(255,40,0,0)']); g.beginPath(); g.arc(0, 0, 52, 0, TAU); g.fill();
-  const stone = []; for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, r = i % 2 ? 22 : 30; stone.push([Math.cos(a) * r, Math.sin(a) * r]); }
-  shape(stone, '#1c080a', '#ff7a32', 2);
-  g.fillStyle = rad(-4, -5, 22, ['#fff3c8', '#ffc840', '#ff5a14', '#8c1006']); g.beginPath(); g.arc(0, 0, 18, 0, TAU); g.fill();
-  for (const sg of [-1, 1]) {                            // horns and cheek spines
-    g.save(); g.scale(sg, 1);
-    shape([[18, 58], [44, 44], [66, 12], [76, 14], [62, 52], [34, 78]], '#dcc7a0', '#1a0a0a', 2);
-    for (const [y, x] of [[88, 52], [102, 48]]) shape([[28, y - 7], [x, y + 2], [28, y + 6]], '#d9c4a0', '#140306', 1.5);
-    g.restore();
-  }
-  shape([[0, 40], [24, 48], [38, 68], [36, 90], [24, 104], [16, 126], [0, 134], [-16, 126], [-24, 104], [-36, 90], [-38, 68], [-24, 48]], rad(-10, 66, 76, ['#b4432e', '#72201c', '#30090c']), '#140306', 4);
-  g.strokeStyle = 'rgba(10,0,2,.55)'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, 50); g.lineTo(0, 112); g.stroke();
-  for (const sg of [-1, 1]) {                            // brows, eyes, nostrils, upper teeth
-    g.save(); g.scale(sg, 1);
-    g.fillStyle = '#0a0204'; g.beginPath(); g.ellipse(20, 80, 12, 6, 0.5, 0, TAU); g.fill();
-    g.fillStyle = '#ffc61a'; g.beginPath(); g.ellipse(20, 80, 9.5, 4, 0.5, 0, TAU); g.fill();
-    g.fillStyle = '#100000'; g.beginPath(); g.ellipse(20, 80, 1.8, 4, 0.5, 0, TAU); g.fill();
-    shape([[6, 77], [15, 68], [36, 68], [34, 77], [22, 73]], '#3a0b0e', 'rgba(255,150,100,.6)', 1);
-    g.fillStyle = '#050102'; g.beginPath(); g.ellipse(7, 122, 2.2, 3.6, 0.5, 0, TAU); g.fill();
-    for (const [x, h] of [[13, 9], [6, 6]]) shape([[x - 3, 128], [x + 3, 128], [x, 128 + h]], '#efe2c4', '#140306', 1);
-    g.restore();
-  }
-  return c;
+function paintBoss() {
+  const sheet = (w, h, ox, oy, fn) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.translate(ox, oy); g.lineJoin = 'round'; g.lineCap = 'round';
+    const path = pts => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); };
+    const shape = (pts, fill, line = '#140306', lw = 3) => { path(pts); g.fillStyle = fill; g.fill(); g.strokeStyle = line; g.lineWidth = lw; g.stroke(); };
+    const rad = (x, y, r, stops) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); stops.forEach((col, i) => gr.addColorStop(i / (stops.length - 1), col)); return gr; };
+    const dot = (x, y, r, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+    const oval = (x, y, rx, ry, fill, rot = 0) => { g.fillStyle = fill; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); g.fill(); };
+    fn({ g, shape, rad, dot, oval }); return c;
+  };
+  const wing = sheet(240, 180, 10, 115, ({ g, shape, rad }) => {      // the right wing; the shoulder is the origin
+    shape([[0, 0], [62, -52], [120, -70], [224, -62], [180, -34], [196, 10], [146, -6], [146, 48], [104, 18], [82, 62], [52, 30], [10, 56]], rad(0, 0, 210, ['#b03a1e', '#6a101a', '#2a040c']));
+    g.strokeStyle = '#d8b088'; g.lineWidth = 7; g.beginPath(); g.moveTo(0, 0); g.lineTo(62, -52); g.lineTo(120, -70); g.stroke();
+    g.lineWidth = 2.5; for (const [x, y] of [[224, -62], [196, 10], [146, 48], [82, 62]]) { g.beginPath(); g.moveTo(120, -70); g.quadraticCurveTo((120 + x) / 2 + 8, (y - 70) / 2 - 8, x, y); g.stroke(); }
+    shape([[116, -71], [132, -88], [130, -66]], '#ecdcb8', '#140306', 1.5);
+  });
+  const body = sheet(220, 220, 110, 105, ({ g, shape, rad, dot }) => {     // heart-stone at the origin
+    shape([[-12, -58], [0, -100], [12, -58]], '#5a1412');
+    shape([[0, -84], [32, -66], [56, -30], [58, 10], [36, 48], [0, 62], [-36, 48], [-58, 10], [-56, -30], [-32, -66]], rad(-14, -26, 100, ['#b0402c', '#6a1a18', '#24060a']), '#140306', 4);
+    g.strokeStyle = 'rgba(255,150,90,.42)'; g.lineWidth = 1.5;
+    for (let row = 0; row < 6; row++) for (let i = -3; i <= 3; i++) { const x = i * 15 + (row % 2) * 7, y = -58 + row * 17; if (Math.hypot(x / 52, y / 72) < 0.9) { g.beginPath(); g.arc(x, y, 7, 0.3, Math.PI - 0.3); g.stroke(); } }
+    for (const sg of [-1, 1]) { g.save(); g.scale(sg, 1);
+      g.strokeStyle = '#4a1012'; g.lineWidth = 17; g.beginPath(); g.moveTo(40, 14); g.lineTo(76, 34); g.lineTo(80, 62); g.stroke();
+      for (const dx of [-10, 0, 10]) shape([[76 + dx, 62], [84 + dx, 62], [80 + dx * 1.5, 86]], '#e4d2ae', '#140306', 1.5);
+      g.restore(); }
+    dot(0, 0, 31, '#1c080a');                                   // the socket the stone sits in
+  });
+  const heart = sheet(108, 108, 54, 54, ({ shape, rad, dot }) => {
+    dot(0, 0, 52, rad(0, 0, 52, ['rgba(255,190,80,.95)', 'rgba(255,90,20,.55)', 'rgba(255,40,0,0)']));
+    const stone = []; for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, r = i % 2 ? 22 : 30; stone.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    shape(stone, '#1c080a', '#ff7a32', 2);
+    dot(0, 0, 18, rad(-4, -5, 22, ['#fff3c8', '#ffc840', '#ff5a14', '#8c1006']));
+  });
+  const head = sheet(170, 170, 85, 35, ({ g, shape, rad, oval }) => {       // the neck joint is the origin, the snout points down
+    for (const sg of [-1, 1]) { g.save(); g.scale(sg, 1);
+      shape([[18, 18], [44, 4], [66, -28], [78, -26], [62, 12], [34, 38]], '#dcc7a0', '#1a0a0a', 2);
+      for (const [y, x] of [[48, 54], [62, 50]]) shape([[28, y - 7], [x, y + 2], [28, y + 6]], '#d9c4a0', '#140306', 1.5);
+      g.restore(); }
+    shape([[0, 0], [24, 8], [38, 28], [36, 50], [24, 64], [16, 86], [0, 94], [-16, 86], [-24, 64], [-36, 50], [-38, 28], [-24, 8]], rad(-10, 26, 76, ['#bc4a32', '#76221e', '#30090c']), '#140306', 4);
+    g.strokeStyle = 'rgba(10,0,2,.55)'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, 10); g.lineTo(0, 72); g.stroke();
+    for (const sg of [-1, 1]) { g.save(); g.scale(sg, 1);
+      oval(20, 40, 12, 6.5, '#0a0204', 0.5);
+      shape([[6, 37], [15, 28], [36, 28], [34, 37], [22, 33]], '#3a0b0e', 'rgba(255,150,100,.6)', 1);
+      oval(7, 82, 2.2, 3.6, '#050102', 0.5);
+      for (const [x, h] of [[13, 10], [6, 7]]) shape([[x - 3, 88], [x + 3, 88], [x, 88 + h]], '#efe2c4', '#140306', 1);
+      g.restore(); }
+  });
+  const glowBall = (size, stops) => sheet(size, size, size / 2, size / 2, ({ rad, dot }) => dot(0, 0, size / 2, rad(0, 0, size / 2, stops)));
+  const flame = (cols) => sheet(64, 200, 32, 196, ({ shape }) => {           // a column of fire, foot at the origin
+    for (const [w, h, col] of [[30, 192, cols[0]], [21, 160, cols[1]], [11, 112, cols[2]]])
+      shape([[-w, 0], [-w * .8, -h * .45], [-w * .95, -h * .7], [-w * .3, -h * .6], [0, -h], [w * .35, -h * .62], [w, -h * .76], [w * .75, -h * .4], [w, 0]], col, 'rgba(0,0,0,0)', 0);
+  });
+  const rock = sheet(48, 90, 24, 64, ({ shape, rad, dot }) => {
+    shape([[-13, -4], [-4, -62], [0, -40], [8, -56], [13, -4]], 'rgba(255,120,20,.75)', 'rgba(0,0,0,0)', 0);
+    dot(0, 0, 17, rad(-3, -3, 17, ['#ffb860', '#c8400c', '#3a1008']));
+    shape([[-9, -4], [-2, -11], [9, -5], [10, 5], [1, 11], [-8, 6]], '#4a2018', '#1a0806', 1.5);
+  });
+  return { wing, body, head, rock, heart,
+    fire: glowBall(44, ['#fff6c8', '#ffc040', '#ff5a10', 'rgba(200,30,0,.55)', 'rgba(160,0,0,0)']),
+    ember: glowBall(44, ['#ffe8f4', '#ff6ad0', '#c01a80', 'rgba(150,0,90,.5)', 'rgba(120,0,60,0)']),
+    ring: glowBall(44, ['#ffe0c0', '#ff5030', '#b00818', 'rgba(130,0,10,.55)', 'rgba(100,0,0,0)']),
+    wisp: glowBall(48, ['#f0fff8', '#5affc0', 'rgba(20,200,140,.6)', 'rgba(0,120,90,0)']),
+    jet: flame(['#c2260a', '#ff7a12', '#ffd24a']), black: flame(['#2a0050', '#12001e', '#000000']) };
 }
 function paintShip() {                                   // the ship with its glow, painted once per build
   const R = build.r, c = document.createElement('canvas'); c.width = c.height = 96;
@@ -1904,96 +2074,141 @@ function paintShip() {                                   // the ship with its gl
 
 const flat = (pts, fill) => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); };
 function outline(w, col) { ctx.lineWidth = w + 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.stroke(); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.stroke(); }
-function label(text, x, y, size, col) {
-  ctx.font = '800 ' + size + 'px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(text, x, y); ctx.fillStyle = col; ctx.fillText(text, x, y);
-}
-function safeZone(x0, x1, text) {                        // green "stand here"
-  const y = state.py - 34; ctx.fillStyle = 'rgba(60,230,130,.2)'; ctx.fillRect(x0, y, x1 - x0, 68);
-  ctx.beginPath(); ctx.rect(x0, y, x1 - x0, 68); ctx.setLineDash([9, 7]); outline(3, '#8dffb8'); ctx.setLineDash([]);
-  label(text, (x0 + x1) / 2, y - 8, 14, '#b8ffd2');
+const oval = (x, y, rx, ry, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill(); };
+const spr = (img, x, y, w, h = w) => ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
+const jet = (img, x, foot, w, h) => ctx.drawImage(img, x - w / 2, foot - h * 0.98, w, h);
+function cracks(x, y, half, col, seed, grow = 1) {        // jagged splits in the floor
+  ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath();
+  for (let i = 0; i < 4; i++) { let cx = x + (i - 1.5) * half * 0.35, cy = y + ((i * 7 + seed) % 5 - 2) * 4; ctx.moveTo(cx, cy);
+    for (let j = 1; j <= 3; j++) { const a = seed + i * 2.4 + j * 1.9; cx += Math.sin(a * 3.1) * half * 0.22 * grow; cy += Math.cos(a * 1.7) * 11 * grow; ctx.lineTo(cx, cy); } }
+  ctx.stroke();
 }
 
 function drawDragon(s, L) {
-  const wp = weakPos(L), fall = s.win ? s.winT : 0, x = wp.x, y = wp.y + fall * 45;
+  const art = bossArt || (bossArt = paintBoss()), q = L.pose, wp = weakPos(L), fall = s.win ? s.winT : 0, dv = L.dive;
+  const x = wp.x + (L.diveX - wp.x) * Math.max(0, dv), y = wp.y + fall * 45 + dv * (600 - wp.y);
   ctx.save(); ctx.globalAlpha = Math.max(0, 1 - fall / 2.6);
-  ctx.translate(x, y); ctx.rotate(Math.sin(L.clock * 0.9) * 0.03 + fall * 0.05);
-  ctx.drawImage(bossArt || (bossArt = paintDragon()), -230, -105);
-  const open = L.jaw * 16;                                // the only moving parts: the jaw and the eyes
-  if (L.jaw > 0.25) { ctx.fillStyle = '#ff8a22'; ctx.beginPath(); ctx.ellipse(0, 135 + open * 0.4, 14, 2 + open * 0.55, 0, 0, TAU); ctx.fill(); }
-  flat([[-20, 122 + open], [-12, 138 + open], [0, 143 + open], [12, 138 + open], [20, 122 + open], [8, 134 + open], [-8, 134 + open]], '#5a1614');
-  ctx.strokeStyle = '#140306'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.globalAlpha *= L.atk || L.roar ? 0.85 : 0.25 + 0.15 * Math.sin(L.clock * 3); ctx.fillStyle = L.atk && L.atk.type === 'black' ? '#ff2a5a' : '#ffe27a';
-  for (const sg of [-1, 1]) { ctx.beginPath(); ctx.ellipse(20 * sg, 80, 11, 5, 0.5 * sg, 0, TAU); ctx.fill(); }
+  ctx.translate(x, y); ctx.rotate(q.lean + Math.sin(L.clock * 0.9) * 0.03 + fall * 0.05); ctx.scale(q.size, q.size);
+  const beat = q.wing * (1 + 0.05 * Math.sin(L.clock * 3.2));
+  for (const sg of [-1, 1]) { ctx.save(); ctx.translate(sg * 30, -30); ctx.scale(sg, 1); ctx.rotate((1 - beat) * 0.5); ctx.drawImage(art.wing, -10, -115 * beat, 240, 180 * beat); ctx.restore(); }
+  ctx.drawImage(art.body, -110, -105);
+  spr(art.heart, 0, 0, 108 * stoneScale(L));
+  ctx.translate(q.hx, 40 + q.hy); ctx.rotate(q.hr);
+  const P = POSES[L.look], open = q.jaw * 18;
+  if (P.throat && q.glow > 0.05) { ctx.save(); ctx.globalAlpha *= q.glow * (0.75 + 0.25 * Math.sin(L.clock * 14));
+    oval(0, 94 + open * 0.4, 13 + q.jaw * 5, 4 + open * 0.55, P.throat); ctx.globalAlpha *= 0.4; oval(0, 94 + open * 0.4, 24, 10 + open * 0.6, P.throat); ctx.restore(); }
+  ctx.drawImage(art.head, -85, -35);
+  flat([[-20, 82 + open], [-12, 98 + open], [0, 103 + open], [12, 98 + open], [20, 82 + open], [8, 94 + open], [-8, 94 + open]], '#5a1614'); ctx.strokeStyle = '#140306'; ctx.lineWidth = 2; ctx.stroke();
+  for (const sg of [-1, 1]) { ctx.save(); ctx.translate(20 * sg, 40); ctx.rotate(0.5 * sg);
+    if (L.look !== 'calm') { ctx.globalAlpha *= 0.3; oval(0, 0, 17 + 2 * Math.sin(L.clock * 12), 10, P.eye); ctx.globalAlpha /= 0.3; }
+    oval(0, 0, 10, 4.2, P.eye); oval(0, 0, 1.8, 4, '#100000'); ctx.restore(); }
   ctx.restore();
-  if (L.roar && !s.win) for (let i = 0; i < 3; i++) {      // the roar
+  if (L.roar && !s.win) for (let i = 0; i < 3; i++) {
     const u = (L.roar.t * 0.9 + i / 3) % 1; ctx.strokeStyle = `rgba(255,170,90,${0.4 * (1 - u)})`; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.ellipse(x, y + 135, 30 + u * 220, (30 + u * 220) * 0.4, 0, 0, TAU); ctx.stroke();
   }
 }
 
-function drawAttack(s, L) {
-  const a = L.atk; if (!a) return;
-  const warn = a.t < a.tell, k = clamp(a.t / a.tell, 0, 1), live = !warn && a.t <= a.tell + a.act, py = s.py, m = lairMouth(L);
-  ctx.save();
-  if (a.type === 'spread') {
-    if (warn) {
-      for (const X of a.xs) {
-        ctx.beginPath(); ctx.moveTo(a.from.x, a.from.y); ctx.lineTo(X, py); ctx.setLineDash([4, 12]); ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(255,170,90,${0.2 + 0.3 * k})`; ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = `rgba(255,50,20,${0.3 + 0.35 * k})`; ctx.beginPath(); ctx.ellipse(X, py, 17, 12, 0, 0, TAU); ctx.fill(); outline(2, '#ffb060');
-      }
-      for (const g of a.gaps) safeZone(g - 36, g + 36, 'GAP');
-    } else if (a.t <= a.tell + a.act * 1.2) for (const X of a.xs) {
-      const f = spreadAt(a, X);
-      for (const [r, col] of [[15, '#b81f08'], [11, '#ff7a14'], [6, '#ffc94a']]) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, TAU); ctx.fill(); }
-    }
-  } else if (a.type === 'pools') {
-    if (a.t <= a.tell + a.act) for (const x of a.xs) {
-      ctx.fillStyle = warn ? 'rgba(120,20,0,.55)' : '#c9340a'; ctx.beginPath(); ctx.ellipse(x, py, POOL_R, 30, 0, 0, TAU); ctx.fill();
-      if (warn) { ctx.setLineDash([10, 6]); outline(3, '#ffa040'); ctx.setLineDash([]); ctx.fillStyle = 'rgba(255,120,20,.65)'; ctx.beginPath(); ctx.ellipse(x, py, POOL_R * k, 30 * k, 0, 0, TAU); ctx.fill(); label('!', x, py - 40, 24, '#ffe0a0'); }
-      else {
-        outline(3, '#ff9a20');
-        for (let i = -2; i <= 2; i++) { const fx = x + i * 19, h = 70 - Math.abs(i) * 16 + 10 * Math.sin(a.t * 25 + i * 2);
-          flat([[fx - 12, py + 8], [fx, py - h], [fx + 12, py + 8]], '#ff6a12'); flat([[fx - 6, py + 8], [fx, py - h * 0.55], [fx + 6, py + 8]], '#ffb52a'); }
-      }
-    }
-  } else if (a.type === 'breath') {
-    const d = a.dir, edge = v => d > 0 ? v : W - v, far = edge(SWEEP + 30);
-    if (warn) {
-      ctx.fillStyle = `rgba(255,50,10,${0.14 + 0.14 * k})`; ctx.fillRect(Math.min(edge(0), far), 430, SWEEP + 30, H - 430);
-      ctx.beginPath(); ctx.moveTo(far, 430); ctx.lineTo(far, H); outline(3, '#ff8040');
-      for (let i = 0; i < 3; i++) { const x = edge(40 + i * 80 + (a.t * 90) % 40); ctx.beginPath(); ctx.moveTo(x - 12 * d, py - 118); ctx.lineTo(x + 8 * d, py - 98); ctx.lineTo(x - 12 * d, py - 78); outline(5, '#ffb060'); }
-      const s0 = edge(SWEEP + 40), s1 = edge(W - 4); safeZone(Math.min(s0, s1), Math.max(s0, s1), 'SAFE');
-    } else if (live) {
-      const bx = sweepX(a);
-      flat([[m.x - 10, m.y + 10], [m.x + 10, m.y + 10], [bx + 32, py + 30], [bx - 32, py + 30]], 'rgba(230,60,10,.8)');
-      flat([[m.x - 4, m.y + 10], [m.x + 4, m.y + 10], [bx + 16, py + 30], [bx - 16, py + 30]], 'rgba(255,160,30,.9)');
-      ctx.fillStyle = '#ff9a20'; ctx.beginPath(); ctx.ellipse(bx, py + 20, 32, 18, 0, 0, TAU); ctx.fill();
-    }
-  } else {
-    const x0 = a.x - BLACK_HALF, w = BLACK_HALF * 2, top = 430;
-    if (warn) {
-      ctx.fillStyle = 'rgba(10,0,16,.6)'; ctx.fillRect(x0, top, w, H - top);
-      ctx.fillStyle = 'rgba(200,0,70,.4)'; ctx.fillRect(x0, H - (H - top) * k, w, (H - top) * k);
-      ctx.beginPath(); ctx.rect(x0, top, w, H - top + 8); ctx.setLineDash([14, 8]); outline(4, '#ff2a6a'); ctx.setLineDash([]);
-      label(a.x < W / 2 ? 'MOVE \u2192' : '\u2190 MOVE', a.x, 520, 18, '#fff');
-    } else if (live) {
-      ctx.fillStyle = '#08000d'; ctx.fillRect(x0, top, w, H - top);
-      ctx.beginPath(); ctx.rect(x0, top, w, H - top + 8); outline(4, '#c0104a');
-      for (let i = 0; i < 9; i++) { const fx = x0 + 15 + (i % 3) * 50, fy = H - ((a.t * 620 + i * 57) % (H - top - 40));
-        flat([[fx - 14, fy + 26], [fx, fy - 24], [fx + 14, fy + 26]], '#3a0030'); }
-    }
+// motes that move differently for each attack: part of the warning
+function drawMotes(s, L) {
+  const a = L.atk; if (!a || a.t > a.warn + 0.4) return;
+  const k = clamp(a.t / a.warn, 0, 1), look = a.types[0], col = POSES[look].eye, wp = weakPos(L), m = { x: wp.x + L.pose.hx, y: wp.y + 135 + L.pose.hy };
+  ctx.fillStyle = col; ctx.globalAlpha = 0.35 + 0.45 * k;
+  for (let i = 0; i < 16; i++) {
+    const u = (L.clock * 0.9 + i * 0.137) % 1, an = i * 2.4; let x, y;
+    if (look === 'fan' || look === 'black' || look === 'sweep') { x = m.x + Math.cos(an) * 70 * (1 - u) + (look === 'sweep' ? a.side * 30 * (1 - u) : 0); y = m.y + Math.sin(an) * 50 * (1 - u); }   // drawn into the mouth
+    else if (look === 'ring') { const r = 130 * (1 - u) + 28; x = wp.x + Math.cos(an) * r; y = wp.y + Math.sin(an) * r; }
+    else if (look === 'spiral') { const r = 26 + 40 * u; x = m.x + Math.cos(an + L.clock * 7) * r; y = m.y + Math.sin(an + L.clock * 7) * r * 0.6; }
+    else if (look === 'meteors') { x = m.x + Math.sin(an) * 60 * u; y = m.y - 40 - 200 * u; }
+    else if (look === 'wisps') { x = wp.x + (i % 2 ? 130 : -130) + Math.sin(an + L.clock * 3) * 22; y = wp.y + 130 - 70 * u; }
+    else if (look === 'gust') { x = ((a.side > 0 ? u : 1 - u) * (W + 80) + i * 31) % (W + 80) - 40; y = 330 + (i * 83) % 420; }
+    else break;
+    ctx.beginPath(); ctx.arc(x, y, 1.6 + (i % 3), 0, TAU); ctx.fill();
   }
-  ctx.restore();
-  if (warn) { label(ATTACKS[a.type].name, W / 2, 392, 22, a.type === 'black' ? '#ff6a9a' : '#ffc08a'); label(ATTACKS[a.type].sub, W / 2, 412, 13, '#ffe8d8'); }
+  ctx.globalAlpha = 1;
+}
+
+function drawHints(s, L) {                               // faint signs on the floor where something is about to happen
+  const a = L.atk; if (!a) return;
+  const py = s.py, lead = Math.max(0.9, a.warn);
+  for (let i = 0; i < a.ev.length; i++) {
+    const e = a.ev[i];
+    if (e.k === 'wisp' || a.t < e.t0 - lead || a.t >= (e.k === 'ball' ? e.t0 + e.T * 0.8 : e.t0)) continue;
+    const k = clamp((a.t - e.t0 + lead) / lead, 0, 1), flick = 0.75 + 0.25 * Math.sin(L.clock * 17 + i * 1.7);
+    ctx.globalAlpha = (0.2 + 0.6 * k) * flick;
+    if (e.look === 'meteor') { oval(e.X, py + 6, 5 + 12 * k, 3 + 6 * k, '#000'); oval(e.X, py + 6, 2 + 3 * k, 1 + 2 * k, '#ff8a2a'); }
+    else if (e.k === 'ball') { ctx.globalAlpha *= 0.7; oval(e.X, py + 2, 2.5 + 3 * k, 2 + 1.5 * k, e.look === 'ember' ? '#ff6ad0' : '#ff9a3a'); }
+    else if (e.look === 'pool') { cracks(e.a, py, e.half, '#ff6a1a', i, 0.5 + k * 0.6); for (let j = 0; j < 3; j++) { const u = (L.clock * 2 + j / 3 + i) % 1; oval(e.a + (j - 1) * 20, py + 6 - u * 14, 2 + u * 2, 2 + u * 2, '#ffb040'); } }
+    else if (e.look === 'geyser') { cracks(e.a, py, 20, '#ffb040', i * 3, 0.4 + k * 0.7); if (e.t0 - a.t < 0.45) oval(e.a, py, 7, 4, '#ffd060'); }
+    else if (e.look === 'beam') { if (e.t0 > a.t + lead - 0.01) continue; const x = clamp(e.a, 6, W - 6); oval(x, py + 8, 16 + 30 * k, 8 + 8 * k, '#ffcf50'); cracks(x, py, 34, '#fff0a0', i, k); }
+    else if (e.look === 'fissure') cracks(clamp(e.a, 40, W - 40), py, 80, '#ff5a10', i, 0.6 + k);
+    else if (e.look === 'tail') { const d = e.a < W / 2 ? -1 : 1, edge = d < 0 ? 0 : W; ctx.globalAlpha = 0.5 + 0.5 * k;
+      flat([[edge, py - 30 - 20 * k], [edge - d * (16 + 46 * k), py - 6 + Math.sin(L.clock * 9) * 8 * k], [edge, py + 24]], '#5a1614'); ctx.strokeStyle = '#d9c4a0'; ctx.lineWidth = 2; ctx.stroke(); }
+    else if (e.look === 'black') { oval(e.a, py + 6, e.half * (0.3 + 0.7 * k), 12 + 16 * k, '#12001c'); for (let j = 0; j < 6; j++) { const u = (L.clock * 0.8 + j / 6) % 1; oval(e.a + Math.sin(j * 2.4) * e.half * 0.8, py - u * 90 * k, 3 * (1 - u) + 1, 3 * (1 - u) + 1, '#8a2ad0'); } }
+    else if (e.look === 'dive') { ctx.globalAlpha = 0.2 + 0.45 * k; oval(e.a, py + 4, 30 + e.half * 0.8 * k, 14 + 26 * k, '#000'); }
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawActive(s, L) {
+  const a = L.atk; if (!a) return;
+  const art = bossArt, py = s.py, t = a.t, m = { x: L.dx + L.bx + L.pose.hx, y: MOUTH_Y + L.pose.hy };
+  for (const e of a.ev) {
+    if (e.k === 'wisp') { if (e.born && !e.dead) { for (let j = 3; j >= 0; j--) { ctx.globalAlpha = 1 - j * 0.24; spr(art.wisp, e.x + Math.sin(L.clock * 8 - j) * j * 3, e.y - j * 13, 38 - j * 6); } ctx.globalAlpha = 1; } continue; }
+    if (e.k === 'ball') {
+      const u = (t - e.t0) / e.T; if (u < 0 || u > 1.12) continue;
+      const rock = e.look === 'meteor', img = rock ? art.rock : art[e.look];
+      for (let j = 3; j >= 0; j--) { const v = u - j * 0.035; if (v < 0 || (rock && j)) continue;
+        const x = e.x0 + (e.X - e.x0) * v, y = e.y0 + (py - e.y0) * v;
+        ctx.globalAlpha = 1 - j * 0.26;
+        if (rock) ctx.drawImage(img, x - 24, y - 64); else spr(img, x, y, 36 - j * 6); }
+      ctx.globalAlpha = 1; continue;
+    }
+    const after = t - e.t1;
+    if (t < e.t0 || after > 0.25) continue;
+    const u = clamp((t - e.t0) / (e.t1 - e.t0), 0, 1), x = e.a + (e.b - e.a) * smooth(u), rise = Math.min(1, (t - e.t0) / 0.1);
+    ctx.globalAlpha = after > 0 ? 1 - after / 0.25 : 1;
+    if (e.look === 'pool' || e.look === 'geyser') {
+      oval(x, py + 8, e.half, e.look === 'pool' ? 24 : 12, '#e0480a');
+      const n = e.look === 'pool' ? 3 : 1;
+      for (let j = 0; j < n; j++) jet(art.jet, x + (n > 1 ? (j - 1) * 28 : 0), py + 14, 42, (e.look === 'pool' ? 100 - Math.abs(j - 1) * 26 : 150) * rise * (1 + 0.08 * Math.sin(t * 30 + j)));
+    } else if (e.look === 'beam') {
+      if (after <= 0) { flat([[m.x - 12, m.y], [m.x + 12, m.y], [x + 34, py + 24], [x - 34, py + 24]], 'rgba(230,70,10,.75)'); flat([[m.x - 5, m.y], [m.x + 5, m.y], [x + 17, py + 24], [x - 17, py + 24]], 'rgba(255,205,70,.92)'); }
+      oval(x, py + 16, 36, 17, '#ff9a20'); for (let j = 0; j < 5; j++) spr(art.fire, x + Math.sin(t * 23 + j * 2) * 26, py - ((t * 90 + j * 19) % 60), 24);
+    } else if (e.look === 'fissure') {
+      const d = x < W / 2 ? 1 : -1, edge = d > 0 ? 0 : W;
+      oval(edge, py + 14, e.half, 22, '#c8340a');
+      for (let j = 0; j < 4; j++) jet(art.jet, edge + d * (10 + j * 29), py + 16, 40, (130 - j * 18) * (0.85 + 0.15 * Math.sin(t * 18 + j * 2)));
+    } else if (e.look === 'tail') {
+      const d = x < W / 2 ? -1 : 1, edge = d < 0 ? -10 : W + 10, tip = x - d * e.half, sl = after > 0 ? 1 : Math.min(1, 0.4 + u * 3), tx = edge + (tip - edge) * sl;
+      flat([[edge, py - 56], [edge + (tx - edge) * 0.55, py - 36], [tx, py - 2], [edge + (tx - edge) * 0.55, py + 28], [edge, py + 40]], '#6a1a18'); ctx.strokeStyle = '#140306'; ctx.lineWidth = 3; ctx.stroke();
+      for (let j = 1; j < 7; j++) { const px = edge + (tx - edge) * j / 7.5, top = py - 56 + j * 7; flat([[px - 9, top + 4], [px, top - 16], [px + 9, top + 4]], '#e2cfa6'); }
+      for (let j = 0; j < 8; j++) oval(edge + (tx - edge) * j / 8 + Math.sin(j * 5 + t * 9) * 9, py + 36, 10, 5, 'rgba(120,80,60,.6)');
+    } else if (e.look === 'black') {
+      oval(x, py + 10, e.half, 26, '#08000d');
+      ctx.globalAlpha *= 0.85; ctx.fillStyle = '#08000d'; ctx.fillRect(x - e.half, 430, e.half * 2, H - 430); ctx.globalAlpha /= 0.85;
+      for (let j = 0; j < 5; j++) jet(art.black, x - e.half + 16 + j * (e.half * 2 - 32) / 4, H - ((t * 260 + j * 71) % 130), 40, 190 + 40 * Math.sin(t * 17 + j));
+      ctx.strokeStyle = '#8a1ac0'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - e.half, H); ctx.lineTo(x - e.half, 430); ctx.lineTo(x + e.half, 430); ctx.lineTo(x + e.half, H); ctx.stroke();
+    } else if (e.look === 'dive') {
+      const g = clamp((t - e.t0) / 0.5, 0, 1); ctx.strokeStyle = `rgba(255,190,110,${1 - g})`; ctx.lineWidth = 8 * (1 - g) + 1;
+      ctx.beginPath(); ctx.ellipse(x, py + 8, 30 + g * 200, (30 + g * 200) * 0.3, 0, 0, TAU); ctx.stroke();
+      oval(x, py + 14, e.half, 22, 'rgba(230,110,30,.7)');
+      for (let j = 0; j < 7; j++) oval(x + (j - 3) * 30, py + 4 - Math.sin(g * Math.PI) * (30 + (j % 3) * 22), 5, 5, '#5a3a30');
+    }
+    ctx.globalAlpha = 1;
+  }
 }
 
 function drawArena(s) {                                   // the whole fight: floor, dragon, attack, diamonds, ship
-  const L = s.lair, t = s.t, tex = floorTex('lair'), off = ((s.dist % FT) + FT) % FT;
+  const L = s.lair, t = s.t, tex = floorTex('lair'), off = ((s.dist % FT) + FT) % FT, live = !s.win && !s.over;
   for (let y = off - FT; y < H; y += FT) ctx.drawImage(tex, 0, Math.round(y));
   ctx.fillStyle = 'rgba(8,2,6,.35)'; ctx.fillRect(0, 0, W, H);    // dim the floor so every warning reads
   drawAmbient(s);
-  drawDragon(s, L);
-  if (!s.win && !s.over) drawAttack(s, L);
+  if (live) drawHints(s, L);
+  const art = bossArt || (bossArt = paintBoss()), diving = L.dive > 0.3;
+  if (!diving) drawDragon(s, L);
+  if (live) { drawMotes(s, L); drawActive(s, L); }
+  if (diving) drawDragon(s, L);                           // in mid-dive it is over everything on the ground
   for (const c of s.coins) { const r = c.r * 1.55; ctx.drawImage(gemSprite(c.kind), c.x - r, c.y + Math.sin(t * 3 + c.ph) * 1.6 - r, r * 2, r * 2); }
   for (const b of s.bursts) {
     const k = b.t / 0.5;
@@ -2058,24 +2273,21 @@ function drawProgressPanel(s, y, label, atLair) {
 const runLabel = s => 'Run ' + runPct(s) + '%' + (s.lair ? '  ·  The Volcano' : s.biome ? '  ·  ' + s.biome.name + ' ' + biomePct(s) + '%' : '');
 function drawLairHud(s) {
   const L = s.lair;
-  ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'left';
-  ctx.fillText(s.win ? 'DRAGON DEFEATED' : 'DRAGON  ·  PHASE ' + phaseOf(L) + ' OF ' + BOSS_HITS, 120, 90);
-  for (let i = 0; i < BOSS_HITS; i++) { ctx.fillStyle = i < BOSS_HITS - L.hits ? '#ff6a2a' : 'rgba(255,255,255,.18)'; ctx.fillRect(120 + i * 81, 95, 78, 8); }
+  for (let i = 0; i < BOSS_HITS; i++) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(118 + i * 49, 86, 47, 10); ctx.fillStyle = i < BOSS_HITS - L.hits ? '#ff6a2a' : 'rgba(255,255,255,.18)'; ctx.fillRect(120 + i * 49, 88, 43, 6); }
   const mx = 90, mw = W - 180, my = H - 26, full = L.meter >= 1;            // charge meter along the bottom
   ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(mx - 2, my - 2, mw + 4, 14);
   ctx.fillStyle = full ? '#d8ffff' : '#4ac8ec'; ctx.fillRect(mx, my, mw * clamp(L.meter, 0, 1), 10);
-  label(full ? 'CHARGED' : 'CHARGE', W / 2, my - 6, 11, '#cfefff');
 }
 function drawBulletTime(s) {
   const L = s.lair, k = L.bt.t / BT_TIME, wp = weakPos(L);
   ctx.fillStyle = 'rgba(10,30,80,.25)'; ctx.fillRect(0, 0, W, H);
-  ctx.setLineDash([6, 8]); ctx.beginPath(); ctx.arc(wp.x, wp.y, R_HIT, 0, TAU); outline(1.5, 'rgba(255,255,255,.7)'); ctx.setLineDash([]);
-  ctx.beginPath(); ctx.arc(wp.x, wp.y, R_PERFECT, 0, TAU); outline(2, '#ffe066');
-  const d = Math.hypot(aimX - wp.x, aimY - wp.y), col = d <= R_PERFECT ? '#ffe066' : d <= R_HIT ? '#9ff' : '#fff';
+  const rh = R_HIT * stoneScale(L), rp = R_PERFECT * stoneScale(L);
+  ctx.setLineDash([6, 8]); ctx.beginPath(); ctx.arc(wp.x, wp.y, rh, 0, TAU); outline(1.5, 'rgba(255,255,255,.7)'); ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(wp.x, wp.y, rp, 0, TAU); outline(2, '#ffe066');
+  const d = Math.hypot(aimX - wp.x, aimY - wp.y), col = d <= rp ? '#ffe066' : d <= rh ? '#9ff' : '#fff';
   ctx.beginPath(); ctx.arc(aimX, aimY, 20, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k)); outline(2.5, col);
   ctx.beginPath(); ctx.moveTo(aimX - 30, aimY); ctx.lineTo(aimX - 10, aimY); ctx.moveTo(aimX + 10, aimY); ctx.lineTo(aimX + 30, aimY);
   ctx.moveTo(aimX, aimY - 30); ctx.lineTo(aimX, aimY - 10); ctx.moveTo(aimX, aimY + 10); ctx.lineTo(aimX, aimY + 30); outline(2.5, col);
-  label('Aim at the heart-stone and click', W / 2, 410, 15, '#fff');
 }
 // ================= BIOME HAZARDS: framework =================
 // Every biome lists two or three hazards in its `haz` array. Each name is an entry in HZ (the definitions are in the block below).
@@ -5514,7 +5726,7 @@ function draw() {
     ctx.font = '19px system-ui, sans-serif';
     if (boss) {
       ctx.fillText('Retry ' + s.bossRetries + '  ·  score penalty -' + Math.round(penalty() * 100) + '%' + (penalty() >= PENALTY_CAP ? ' (max)' : ''), W / 2, H / 2 - 10);
-      ctx.fillText('Full hearts, back at phase ' + phaseOf(s.lair) + ' of ' + BOSS_HITS, W / 2, H / 2 + 20);
+      ctx.fillText('Full hearts. It keeps its wounds.', W / 2, H / 2 + 20);
     } else {
       const cp = s.cp;
       ctx.fillText(cp.tier === 0 ? 'Back to the start' : 'Back to the start of tier ' + (cp.tier + 1), W / 2, H / 2 - 10);
@@ -5748,10 +5960,10 @@ function drawDebrief() {
     let y = 230;
     for (const line of [
       'You enter with full hearts. Your score locks here and decides your rank.',
-      'Collect diamonds to charge your shot. Clean chains charge it more, and getting hit drains it.',
-      'When it is full, time slows. Aim at the glowing heart-stone and click. Three hits win. A miss costs half the charge.',
-      'One attack at a time, always marked on the ground first: fireballs with gaps, lava pools, a sweeping flame and a column of black fire that costs 2 hearts.',
-      'If you fall, you retry from the phase you reached. Every fall in the run costs 3% of your final score, up to 30%.',
+      'Gems feed the stone you carry. When it is full, the world holds its breath. Strike the heart.',
+      'The dragon never says what it means to do. But watch its eyes, its throat, the set of its wings, and the floor beneath you.',
+      'Nothing it does is without a way through.',
+      'If you fall, it keeps its wounds. Every fall in the run costs 3% of your final score, up to 30%.',
     ]) y = wrapText(line, W / 2, y, W - 100, 22) + 12;
   }
   if (potionOffered()) {

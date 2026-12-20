@@ -9,8 +9,10 @@ What's new in Forward, newest first.
 - You can now buy as many potions at a checkpoint as you can pay for.
 - A pale outline around jungle obstacles, so they're easier to see.
 - A written how-to-play guide for screen readers and link previews.
-- **A brand new dragon fight:** three short phases, three good shots to win. Fireballs with gaps, lava pools, a sweeping flame and a column of black fire, one at a time and always marked first.
-- Falling to the dragon now restarts you at the phase you reached.
+- **A brand new dragon fight:** long, fierce and full of attacks, with new ones appearing the more you wound it. Five good shots bring it down.
+- The dragon no longer announces anything. Watch it closely, and the floor too.
+- While you aim, the whole dragon is on the move, and every wound makes its heart-stone smaller.
+- Falling to the dragon keeps the wounds you already dealt.
 
 ### Changed
 - The volcano arena is clear of blocks, and the dragon no longer kills you in one hit.

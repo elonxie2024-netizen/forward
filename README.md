@@ -24,7 +24,7 @@ Going faster earns more points; going slower earns less.
 1. **Pick a build.** Each one trades off steering, health and scoring.
 2. **Get through five tiers.** Each tier has three biomes, and every biome has its own look, obstacles and hazards.
 3. **Rest at checkpoints.** Between tiers, a briefing shows live previews of the hazards ahead, and you can spend points on a potion.
-4. **Beat the volcano dragon.** Collect diamonds to charge your shot, dodge the attacks marked on the ground, then aim at its heart-stone in bullet time. Three hits win, and a retry keeps the phase you reached. Your rank runs from D up to S.
+4. **Beat the volcano dragon.** A long fight with many attacks. Charge your shot with diamonds, aim at its heart-stone in bullet time, and learn to read what it is about to do. A retry keeps the wounds you dealt. Your rank runs from D up to S.
 
 If you die, you go back to the last checkpoint's briefing and get a second wind.
 
