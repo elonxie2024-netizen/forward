@@ -41,7 +41,7 @@
 <li>The Moon, Deep Space, The Grid, The Ashlands</li>
 </ol>
 <h2>Pickups, checkpoints and the boss</h2>
-<p>Hearts are health. Diamonds are points, and chaining them gives a bonus. Green and silver pluses heal you but run away. Checkpoints between tiers brief you on the hazards ahead and sell a potion. Dying returns you to the last checkpoint. The dragon is a long fight: collect diamonds to charge your shot, then aim at its heart-stone in bullet time. Watch how it moves before it strikes. A retry keeps the wounds you dealt. Ranks run from D to S.</p>
+<p>Hearts are health. Diamonds are points, and chaining them gives a bonus. Green and silver pluses heal you but run away. Checkpoints between tiers brief you on the hazards ahead and sell a potion. Dying returns you to the last checkpoint. The dragon is a long fight: collect diamonds to charge your shot, then aim at its heart-stone in bullet time. Watch how it moves before it strikes. A retry starts the fight over. Ranks run from D to S.</p>
 <h2>Hazards</h2>
 <ul>
 <li>Falling Limbs: A growing shadow marks where a branch crashes down; leave the circle and the shock ring around it.</li>
@@ -659,9 +659,9 @@ const lairMouth = L => ({ x: L.dx + L.bx, y: MOUTH_Y + L.by });
 function weakPos(L) { return { x: L.dx + L.bx, y: HEART_Y + Math.sin(L.clock * 1.8) * 5 + L.by - L.recoil * 18 }; }   // the heart-stone
 
 function enterLair(retry) {
-  const s = state, hits = retry && s.lair ? s.lair.hits : 0;             // a retry keeps the damage already done
+  const s = state;
   if (!retry) { s.lockedScore = Math.floor(s.distScore) + s.coinScore; s.lockedNorm = Math.floor(s.normScore); }   // score is locked from here on
-  s.lair = { hits, meter: 0, bt: null, atk: null, wait: 2.5, bag: [], bagPhase: 0, n: 0, last: '', chainT: 0.3, clock: 0, sway: 0, dx: W / 2, bx: 0, by: 0, recoil: 0, roar: null,
+  s.lair = { hits: 0, meter: 0, bt: null, atk: null, wait: 2.5, bag: [], bagPhase: 0, n: 0, last: '', chainT: 0.3, clock: 0, sway: 0, dx: W / 2, bx: 0, by: 0, recoil: 0, roar: null,
              pose: { hx: 0, hr: 0, hy: 0, jaw: 0, wing: 1, lean: 0, size: 1, glow: 0 }, look: 'calm', dive: 0, diveX: W / 2 };
   s.biome = BIOMES.lair; s.prev = null; s.fade = 1;
   s.hp = s.maxHp; s.armor = 0; s.inv = 2; s.over = false; s.ts = 1; s.speed = 280;
@@ -5726,7 +5726,7 @@ function draw() {
     ctx.font = '19px system-ui, sans-serif';
     if (boss) {
       ctx.fillText('Retry ' + s.bossRetries + '  ·  score penalty -' + Math.round(penalty() * 100) + '%' + (penalty() >= PENALTY_CAP ? ' (max)' : ''), W / 2, H / 2 - 10);
-      ctx.fillText('Full hearts. It keeps its wounds.', W / 2, H / 2 + 20);
+      ctx.fillText('Full hearts. The dragon is whole again.', W / 2, H / 2 + 20);
     } else {
       const cp = s.cp;
       ctx.fillText(cp.tier === 0 ? 'Back to the start' : 'Back to the start of tier ' + (cp.tier + 1), W / 2, H / 2 - 10);
@@ -5963,7 +5963,7 @@ function drawDebrief() {
       'Gems feed the stone you carry. When it is full, the world holds its breath. Strike the heart.',
       'The dragon never says what it means to do. But watch its eyes, its throat, the set of its wings, and the floor beneath you.',
       'Nothing it does is without a way through.',
-      'If you fall, it keeps its wounds. Every fall in the run costs 3% of your final score, up to 30%.',
+      'If you fall, its wounds close and the fight begins again. Every fall in the run costs 3% of your final score, up to 30%.',
     ]) y = wrapText(line, W / 2, y, W - 100, 22) + 12;
   }
   if (potionOffered()) {

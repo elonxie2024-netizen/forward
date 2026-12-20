@@ -12,7 +12,7 @@ What's new in Forward, newest first.
 - **A brand new dragon fight:** long, fierce and full of attacks, with new ones appearing the more you wound it. Five good shots bring it down.
 - The dragon no longer announces anything. Watch it closely, and the floor too.
 - While you aim, the whole dragon is on the move, and every wound makes its heart-stone smaller.
-- Falling to the dragon keeps the wounds you already dealt.
+- Falling to the dragon starts its fight over, with the dragon fully healed.
 
 ### Changed
 - The volcano arena is clear of blocks, and the dragon no longer kills you in one hit.
