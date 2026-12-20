@@ -15,14 +15,15 @@ Forward is a top-down runner. Your ship never stops moving up the screen: dodge 
 | Steer | Move left or right | ← → or A / D |
 | Go faster | Hold left click | Hold ↑ or W |
 | Go slower | Hold right click | Hold ↓ or S |
+| Fly freely (dragon fight only) | Move the pointer in the lower half | WASD or arrows |
 | Pause | | Esc or P |
 
-Going faster earns more points; going slower earns less.
+Going faster earns more points; going slower earns less. In the dragon fight there is no faster or slower: the ship flies freely over the lower half instead.
 
 ## How a run works
 
 1. **Pick a build.** Each one trades off steering, health and scoring.
-2. **Get through five tiers.** Each tier has three biomes, and every biome has its own look, obstacles and hazards.
+2. **Get through five tiers.** Each tier takes you through all four of its biomes in a random order, and every biome has its own look, obstacles and hazards.
 3. **Rest at checkpoints.** Between tiers, a briefing shows live previews of the hazards ahead, and you can spend points on a potion.
 4. **Beat the volcano dragon.** A long fight with many attacks. Charge your shot with diamonds, aim at its heart-stone in bullet time, and learn to read what it is about to do. A retry starts the fight over. Your rank runs from D up to S.
 

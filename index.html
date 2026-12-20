@@ -21,7 +21,7 @@
 <h1>Forward: how to play</h1>
 <p>Forward is a free browser game, a top-down scrolling runner. Your ship always moves up the screen. Survive five tiers of biomes, then fight the volcano dragon.</p>
 <h2>Controls</h2>
-<p>Steer with the mouse, the left and right arrows, or A and D. Hold left click, up arrow or W to go faster. Hold right click, down arrow or S to go slower. Esc or P pauses. Going faster earns more points.</p>
+<p>Steer with the mouse, the left and right arrows, or A and D. Hold left click, up arrow or W to go faster. Hold right click, down arrow or S to go slower. Esc or P pauses. Going faster earns more points. In the dragon's lair you fly freely in the lower half with the mouse, WASD or the arrow keys, and there is no faster or slower.</p>
 <h2>Builds</h2>
 <ul>
 <li>Balanced: 5 hearts, no tricks.</li>
@@ -32,7 +32,7 @@
 <li>Ghost: 4 hearts, long recovery after hits, slower, 0.85x score.</li>
 </ul>
 <h2>Tiers and biomes</h2>
-<p>Each tier picks three of its four biomes.</p>
+<p>Each tier visits all four of its biomes, in a random order.</p>
 <ol>
 <li>Forest, Orchard, Meadow, Beach</li>
 <li>Mountains, Desert, Swamp, City</li>
@@ -81,7 +81,7 @@
 <li>Anglerfish: The pale lure is bait. Get close and the jaws lunge, so veer away when its eyes flare.</li>
 <li>Giant tentacle: A tentacle swings out of the dark; hide beyond its reach or under its swing.</li>
 <li>Moonquake: The ground shudders, then every block slides sideways. Dashed outlines show where they land.</li>
-<li>Solar flare: Count down, then be inside a shelter crater when the sun flashes.</li>
+<li>Solar flare: The moon floor slowly heats from grey to white. Be inside a dark crater when it peaks, after three soft pulses.</li>
 <li>Comets: A marker flares at the edge, then a comet streaks across its dashed line.</li>
 <li>Gravity well: It drags you, blocks and diamonds inward. Never touch the black core.</li>
 <li>Energy ribbons: Plasma ribbons multiply your speed while you are inside. Fast is not always good.</li>
@@ -105,7 +105,7 @@ let paused = false, resumeT = 0, devOpen = false, typed = '', devArmed = false, 
 let mode = 'menu', menuSel = 0;      // 'menu' build select | 'play' | 'debrief' checkpoint screen | 'victory'
 
 // ================= tuning =================
-const SEG_LEN = [8000, 9000, 10000, 11000, 12000];   // distance per biome, grows each tier
+const SEG_LEN = [8800, 9900, 11000, 12100, 13200];   // distance per biome, grows each tier
 const GOLD_RATE = 0.01;                    // 1% of diamonds are gold (worth more points)
 const HEAL_RATE = 0.01;                    // green half-heart pluses and silver pluses: 1% per diamond slot each
 const SILVER_SPEED = 0.7;                  // silver plus runs forward at this fraction of your speed (when first seen)
@@ -116,11 +116,11 @@ const HIT_GRACE = 0.15;                     // extra seconds of protection after
 const BOSS_HITS = 5;                       // successful shots to win
 const BT_TIME = 3, BT_SLOW = 0.1;          // bullet time: real seconds to aim, and the world's speed during it
 const R_HIT = 60, R_PERFECT = 22;          // weak-spot hit zone / perfect zone (px) before any wounds: both shrink with the stone
-const METER = { blue: 0.016, gold: 0.05, chain: 0.036, hit: -0.08, heavy: -0.15, miss: 0.5 };   // about half a minute of decent play per charge; a miss costs half
+const METER = { blue: 0.022, gold: 0.065, chain: 0.05, hit: -0.08, heavy: -0.15, miss: 0.5 };   // about twenty seconds of decent play per charge; a miss costs half
 const PENALTY_PER_RETRY = 0.03, PENALTY_CAP = 0.30;   // every fall (back to a checkpoint, or a boss retry) costs % of the final score, capped
 const rankMult = () => (1 + build.score) / 2;          // ranks count half of a build's multiplier: risk is rewarded without deciding the rank by itself
 // rank thresholds on the rank score (half the build multiplier, see rankMult). Provisional: tune once real runs exist.
-const RANKS = [['S', 100000], ['A', 80000], ['B', 62000], ['C', 45000], ['D', 0]];
+const RANKS = [['S', 147000], ['A', 117000], ['B', 91000], ['C', 66000], ['D', 0]];
 
 // ================= biomes =================
 // sky = [top, bottom] as [h,s,l]; blk = normal block colour; skin = how blocks are decorated.
@@ -150,11 +150,11 @@ const BIOMES = {
 };
 for (const k in BIOMES) BIOMES[k].id = k;
 const TIERS = [
-  { pool: ['forest', 'orchard', 'meadow', 'beach'], pick: 3 },
-  { pool: ['mountains', 'desert', 'swamp', 'city'], pick: 3 },
-  { pool: ['jungle', 'ocean', 'arctic', 'ruins'],   pick: 3 },
-  { pool: ['storm', 'cave', 'factory', 'abyss'],    pick: 3 },
-  { pool: ['moon', 'space', 'grid', 'ashlands'],    pick: 3 },
+  { pool: ['forest', 'orchard', 'meadow', 'beach'], pick: 4 },
+  { pool: ['mountains', 'desert', 'swamp', 'city'], pick: 4 },
+  { pool: ['jungle', 'ocean', 'arctic', 'ruins'],   pick: 4 },
+  { pool: ['storm', 'cave', 'factory', 'abyss'],    pick: 4 },
+  { pool: ['moon', 'space', 'grid', 'ashlands'],    pick: 4 },
 ];
 const TIER_HAZARDS = ['Normal blocks', 'Heavy red blocks appear', 'Black deadly blocks, sliding blocks', 'Dense fields, faster, in the dark', 'Everything, relentless'];
 // Difficulty is continuous: 0 at the start, 5 at the end of tier 5. It climbs inside every biome, not just between tiers.
@@ -263,7 +263,7 @@ let dPage = 0, dCp = null;
 function advanceDebrief() {
   const s = state, cp = s.cp;
   if (s.retryLair) { s.retryLair = false; dPage = 0; mode = 'play'; enterLair(true); return; }
-  if (cp.tier >= TIERS.length || dPage >= cp.order.length) { dPage = 0; continueFromDebrief(); } else dPage++;
+  if (cp.tier >= TIERS.length || dPage >= briefPages(cp).length) { dPage = 0; continueFromDebrief(); } else dPage++;
 }
 // Health potions, as many as you like at a checkpoint (not the starting line, not the lair, where you enter at full hearts). It costs a slice of your score.
 const potionCost = () => { const s = state; return { disp: Math.floor((s.distScore + s.coinScore) * .07), norm: Math.floor(s.normScore * .07) }; };
@@ -291,6 +291,7 @@ cv.addEventListener('mousemove', e => {
   if (mode === 'menu') { const i = cardAt(mouseX, mouseY); if (i >= 0) menuSel = i; }
 });
 const inBT = () => mode === 'play' && state.lair && state.lair.bt;
+function closeCard() { if (state.lair.cardT > 0.35) { state.lair.card = false; showBanner('The Volcano', ''); } }   // a moment's grace, so the click that got you here does not skip it
 addEventListener('keydown', e => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   keys[k] = true;
@@ -312,8 +313,9 @@ addEventListener('keydown', e => {
   } else if (mode === 'victory') {
     if (k === ' ' || k === 'Enter' || k === 'Escape') mode = 'menu';
   } else {
-    if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'a' || k === 'd') mouseX = null;
-    if (inBT() && (k === ' ' || k === 'Enter')) fireShot();
+    if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'a' || k === 'd' || (state.lair && (k === 'ArrowUp' || k === 'ArrowDown' || k === 'w' || k === 's'))) mouseX = null;
+    if (state.lair && state.lair.card) { if (k === ' ' || k === 'Enter') closeCard(); }
+    else if (inBT() && (k === ' ' || k === 'Enter')) fireShot();
     else if (state.over) {
       if (k === ' ' || k === 'Enter') respawn();                 // continue
       else if (k === 'Escape') mode = 'menu';       // back to build select
@@ -335,6 +337,7 @@ cv.addEventListener('mousedown', e => {
   }
   if (mode === 'victory') { mode = 'menu'; return; }
   if (state.over) { const [x, y] = canvasPos(e), d = DEATH_SWAP; if (x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h && !state.lair) { respawn(); openSwap(); } else respawn(); return; }   // swap builds at the checkpoint, never a fresh run
+  if (state.lair && state.lair.card) { closeCard(); return; }
   if (inBT()) { if (e.button === 0) fireShot(); return; }
   if (e.button === 0) mouseFwd = true;
   if (e.button === 2) mouseBack = true;
@@ -358,7 +361,7 @@ const PIECES = [            // cells as [col,row]
   [[1,0],[1,1],[1,2],[0,2]],                    // J
   [[1,0],[2,0],[0,1],[1,1]],                    // S
 ];
-const levelMult = d => Math.min(4, 1 + d / 60000);   // all points scale up gradually the further you get
+const levelMult = d => Math.min(4, 1 + d / 88000);   // all points scale up gradually the further you get
 const rect = (x, y, w, h) => ({ x, y, w, h });
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -468,7 +471,7 @@ function spawnChain() {
   const cx0 = 40 + Math.random() * (W - 80);
   const wave = (long ? 100 : 60) * Math.random(), freq = long ? 0.2 : 0.33;   // gentle enough to steer through
   const chain = { total: 0, got: 0, earned: 0, earnedN: 0, broken: false, done: false };
-  const healRate = HEAL_RATE * (B.heal ?? 1) * (1 + Math.min(1.5, s.dist / 20000));   // pluses get a bit more common over time
+  const healRate = HEAL_RATE * (B.heal ?? 1) * (1 + Math.min(1.5, s.dist / 29000));   // pluses get a bit more common over time
   for (let i = 0; i < n; i++) {
     const kind = Math.random() < GOLD_RATE ? 'gold' : 'blue';
     const c = { x: clamp(cx0 + Math.sin(i * freq) * wave, 24, W - 24), y: -200 - i * 36, r: kind === 'blue' ? 8 : 11,
@@ -637,24 +640,41 @@ function respawn() {                                   // from the death screen:
   s.dist = cp.dist; s.distScore = cp.distScore; s.coinScore = cp.coinScore; s.normScore = cp.normScore || 0; s.hp = cp.restartHp; s.armor = 0;
   s.tier = cp.tier; s.order = cp.order.slice(); s.bi = 0; s.segEnd = s.dist + SEG_LEN[cp.tier]; s.wind = false;
   clearField(); warmFloors(cp.order);
-  const at = s.cause && s.cause.hz ? cp.order.indexOf(s.cause.biome) : -1;     // if a hazard got you, open that biome's briefing
+  const at = s.cause && s.cause.hz ? briefPages(cp).findIndex(q => q.name === s.cause.hz && q.id === s.cause.biome) : -1;   // if a hazard got you, open its briefing
   cp.fell = true;
   mode = 'debrief'; dCp = cp; dPage = at >= 0 ? at + 1 : 0;
 }
 
+function flyShip(s, dt, st, fx, slick) {
+  const px = s.px, py = s.py;
+  if (mouseX !== null) {
+    let dx = mouseX - px, dy = clamp(mouseY, LAIR_TOP, H - 40) - py;
+    const k = Math.min(1, dt * 7 * st * (1 - .8 * slick)); dx *= k; dy *= k;
+    const d = Math.hypot(dx, dy), cap = 380 * st * dt; if (d > cap) { dx *= cap / d; dy *= cap / d; }
+    s.px += dx; s.py += dy; s.vx = dx / dt; s.vy = dy / dt;
+  } else {
+    const ix = ((keys.ArrowRight || keys.d) ? 1 : 0) - ((keys.ArrowLeft || keys.a) ? 1 : 0), iy = ((keys.ArrowDown || keys.s) ? 1 : 0) - ((keys.ArrowUp || keys.w) ? 1 : 0);
+    const n = Math.hypot(ix, iy) || 1, rate = (ix || iy ? 1400 : 1000) * st * dt;
+    let ax = ix / n * 330 * st - s.vx, ay = iy / n * 330 * st - (s.vy || 0); const d = Math.hypot(ax, ay); if (d > rate) { ax *= rate / d; ay *= rate / d; }
+    s.vx += ax; s.vy = (s.vy || 0) + ay; s.px += s.vx * dt; s.py += s.vy * dt;
+  }
+  s.px = clamp(s.px, s.r, W - s.r); if (s.px === s.r || s.px === W - s.r) s.vx = 0;
+  s.py = clamp(s.py, LAIR_TOP, H - 40); if (s.py === LAIR_TOP || s.py === H - 40) s.vy = 0;
+}
+
 // ================= boss: the volcano dragon =================
 // Five good shots, four phases. The only warnings are in the world itself: how the dragon moves, what colour it glows, what the ground does.
-// An attack is a list of timed events on the ship's line. The same list drives the hits, the pictures, and a check that a way through exists.
 const phaseOf = L => Math.min(4, L.hits + 1);
 const HEART_Y = 200, MOUTH_Y = 318;
-const BOSS_GAP = [0.9, 0.7, 0.55, 0.4];                  // breathing room between attacks, by phase
+const BOSS_GAP = [0.7, 0.6, 0.5, 0.4];                  // breathing room between attacks, by phase
 const STONE = [1, 0.85, 0.72, 0.62, 0.54];               // every wound makes the heart-stone smaller, drawn and hit zone alike
 const BT_ROAM = [60, 75, 90, 105, 115], BT_SWING = 1.9;  // how far (px) and how fast (rad/s) the dragon swoops while you aim, by wounds dealt
 const stoneScale = L => STONE[Math.min(L.hits, STONE.length - 1)];
 const BOSS_PACE = [1, 0.95, 0.9, 0.85];                  // warnings get a little shorter
-const WARN_MIN = 1.05;
-const BOSS_NEW = [['fan', 'pools', 'sweep', 'meteors'], ['geysers', 'gust', 'tail', 'black'], ['spiral', 'ring', 'wisps'], ['dive']];   // what each phase adds
-const BOSS_COMBOS = [['fan', 'meteors'], ['sweep', 'meteors'], ['pools', 'fan'], ['gust', 'meteors'], ['tail', 'meteors'], ['geysers', 'wisps'], ['ring', 'pools'], ['spiral', 'wisps'], ['dive', 'fan']];
+const WARN_MIN = 1.0;
+const LAIR_TOP = 420;                                    // in the lair the ship may fly anywhere below this line
+const BOSS_NEW = [['volley', 'rings', 'lines', 'closing', 'hunter', 'meteors'], ['charge', 'walls', 'pinwheel'], ['wisps', 'black'], []];   // what each phase adds
+const BOSS_COMBOS = [['volley', 'meteors'], ['rings', 'hunter'], ['walls', 'meteors'], ['pinwheel', 'meteors'], ['lines', 'volley'], ['charge', 'hunter']];
 const lairMouth = L => ({ x: L.dx + L.bx, y: MOUTH_Y + L.by });
 function weakPos(L) { return { x: L.dx + L.bx, y: HEART_Y + Math.sin(L.clock * 1.8) * 5 + L.by - L.recoil * 18 }; }   // the heart-stone
 
@@ -662,12 +682,12 @@ function enterLair(retry) {
   const s = state;
   if (!retry) { s.lockedScore = Math.floor(s.distScore) + s.coinScore; s.lockedNorm = Math.floor(s.normScore); }   // score is locked from here on
   s.lair = { hits: 0, meter: 0, bt: null, atk: null, wait: 2.5, bag: [], bagPhase: 0, n: 0, last: '', chainT: 0.3, clock: 0, sway: 0, dx: W / 2, bx: 0, by: 0, recoil: 0, roar: null,
-             pose: { hx: 0, hr: 0, hy: 0, jaw: 0, wing: 1, lean: 0, size: 1, glow: 0 }, look: 'calm', dive: 0, diveX: W / 2 };
+             pose: { hx: 0, hr: 0, hy: 0, jaw: 0, wing: 1, lean: 0, size: 1, glow: 0 }, look: 'calm', dive: 0, diveX: W / 2, diveY: 600, card: !retry, cardT: 0 };
   s.biome = BIOMES.lair; s.prev = null; s.fade = 1;
-  s.hp = s.maxHp; s.armor = 0; s.inv = 2; s.over = false; s.ts = 1; s.speed = 280;
+  s.hp = s.maxHp; s.armor = 0; s.inv = 2; s.over = false; s.ts = 1; s.speed = 280; s.px = W / 2; s.py = 700; s.vx = s.vy = 0; s.trail = [];
   s.cp = { tier: 'lair', restartHp: s.maxHp };
   clearField();
-  showBanner('The Volcano', retry ? 'score -' + Math.round(penalty() * 100) + '%' : '');
+  if (retry) showBanner('The Volcano', 'score -' + Math.round(penalty() * 100) + '%'); else if (s.banner) s.banner.t = 99;   // the card speaks first
 }
 
 function bossChain() {                                   // diamonds charge the shot
@@ -680,141 +700,154 @@ function bossChain() {                                   // diamonds charge the 
 }
 
 // ---------- the attacks ----------
-// Events: ball (flies from x0,y0 to X on the ship's line, arriving after T), zone (a stretch of the line, centre a to b, dangerous from t0 to t1), wisp (homes, then falls).
+// The ship is free in the lower half here, so every attack is a shape on that floor. Events: ball (a moving circle), disc (a patch),
+// ring (grows, with openings), line (a lit seam), out (everything outside a circle), wall (sweeps with a gap), spoke (turning arms), wisp (hunts).
+// The same list drives the hits, the pictures, and a check that a way through exists.
 const smooth = u => u * u * (3 - 2 * u);
-const ball = (t0, T, X, look, dmg, x0 = W / 2, y0 = MOUTH_Y) => ({ k: 'ball', t0, T, x0, y0, X, look, dmg });
-const zone = (t0, t1, a, half, look, dmg, b = a) => ({ k: 'zone', t0, t1, a, b, half, look, dmg });
 const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
-const sideOf = x => x < W / 2 ? -1 : 1;                  // -1 left, 1 right
+const TOP = LAIR_TOP, BOT = H - 40;                                      // where the ship may go in the lair
+const inX = x => clamp(x, 30, W - 30), inY = y => clamp(y, TOP, BOT);
+const angGap = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
-function wallOfFire(ev, t, T, px, look, dmg, from, gaps) {       // balls all along the line, except two wide openings
-  const [g1, g2] = gaps, xs = [];
-  const step = 2 * (10 + state.r * 0.7) - 2;                // no slivers to hide in: the openings are the way through
-  for (let x = g1 - 75; x > 0; x -= step) xs.push(x);
-  for (let x = g2 + 75; x < W; x += step) xs.push(x);
-  const lo = g1 + 75, hi = g2 - 75, n = Math.max(1, Math.ceil((hi - lo) / step));
-  for (let i = 0; i <= n; i++) xs.push(lo + (hi - lo) * i / n);
-  for (const X of xs) ev.push(ball(t, T(X), X, look, dmg, from.x, from.y));
+const disc = (t0, t1, x, y, R, look, dmg) => ({ k: 'disc', t0, t1, x, y, R, look, dmg });
+function fly(t0, T, x0, y0, tx, ty, speed, R, look, dmg) {               // a ball thrown from x0,y0 through tx,ty
+  const d = Math.hypot(tx - x0, ty - y0) || 1;
+  return { k: 'ball', t0, t1: t0 + T, x0, y0, vx: (tx - x0) / d * speed, vy: (ty - y0) / d * speed, R, look, dmg };
 }
-function openings(px) {                                  // one in each half, never where you already stand
-  for (let i = 0; i < 30; i++) { const g = [rnd(60, 210), rnd(270, 420)]; if (g[1] - g[0] >= 150 && g.every(x => Math.abs(x - px) > 72)) return g; }
-  return px < 240 ? [60, 395] : [85, 420];
+function ringAt(ev, t0, x, y, px, py, look, dmg, speed = 260) {          // a growing ring with two openings, never where you already stand
+  const mine = Math.atan2(py - y, px - x);
+  let gaps;
+  for (let i = 0; i < 300; i++) { gaps = [Math.PI / 2 - rnd(0.18, 0.72), Math.PI / 2 + rnd(0.18, 0.72)]; if (gaps.every(g => angGap(g, mine) > 0.23)) break; }
+  ev.push({ k: 'ring', t0, t1: t0 + 560 / speed, x, y, v: speed, gaps, h: 0.17, look, dmg });
 }
+
+function hitsAt(e, t, x, y, pad) {                                       // would a ship of size pad at x,y be hurt at time t?
+  if (e.off || e.wait || t < e.t0 || t > e.t1) return false;
+  const u = t - e.t0;
+  switch (e.k) {
+    case 'disc': return Math.hypot(x - e.x, y - e.y) < e.R + pad * 0.5;
+    case 'ball': return Math.hypot(x - e.x0 - e.vx * u, y - e.y0 - e.vy * u) < e.R + pad;
+    case 'ring': { const dx = x - e.x, dy = y - e.y, d = Math.hypot(dx, dy);
+      if (Math.abs(d - e.v * u) > 9 + pad) return false;
+      const a = Math.atan2(dy, dx); return !e.gaps.some(g => angGap(a, g) < e.h - pad / d); }
+    case 'line': return Math.abs((x - e.x) * e.ny - (y - e.y) * e.nx) < e.R + pad;
+    case 'out': { const c = outAt(e, t); return Math.hypot(x - c.x, y - c.y) > c.R - pad * 0.5; }
+    case 'wall': { const p = e.p0 + e.v * u; return Math.abs((e.axis === 'y' ? y : x) - p) < 12 + pad && Math.abs((e.axis === 'y' ? x : y) - e.gap) > e.gh - pad; }
+    case 'spoke': { const dx = x - e.x, dy = y - e.y; if (Math.hypot(dx, dy) < 24 + pad) return true;
+      for (let i = 0; i < e.n; i++) { const a = e.a0 + e.w * u + i * TAU / e.n, al = dx * Math.cos(a) + dy * Math.sin(a);
+        if (al > 0 && al < 440 && Math.abs(dy * Math.cos(a) - dx * Math.sin(a)) < 9 + pad) return true; }
+      return false; }
+  }
+  return false;
+}
+function outAt(e, t) {                                                   // the closing floor: a safe circle that shrinks, holds, then drifts
+  const u = t - e.t0, c = smooth(clamp((u - e.hold) / 1.4, 0, 1));
+  return { x: e.x + (e.x2 - e.x) * c, y: e.y + (e.y2 - e.y) * c, R: u < e.shrink ? 560 - (560 - e.R) * (u / e.shrink) : e.R };
+}
+const lineAt = (t0, x, y, ang, look, dmg) => ({ k: 'line', t0, t1: t0 + 0.45, x, y, nx: Math.cos(ang), ny: Math.sin(ang), R: 15, look, dmg });
+
+// Some events choose their place only shortly before they strike (at), so they follow where you are.
+const later = (at, make) => ({ k: 'later', at, make, t0: at, t1: at + 2.4, wait: true });
 
 const ATTACKS = {                                        // warn = seconds of hints before anything can hurt; dmg in half-hearts: the harder to dodge, the less it hurts
-  fan: { warn: 1.3, build(ev, w, p, px, L) {
-    for (let i = 0; i < (p >= 3 ? 3 : 2); i++) wallOfFire(ev, w + i * 0.75, () => 0.8, i ? -999 : px, 'fire', 1, lairMouth(L), openings(i ? rnd(40, 440) : px));
+  volley: { warn: 1.1, build(ev, w, p) {                 // aimed spreads of fire from the jaws
+    for (let i = 0; i < 3 + (p >= 3 ? 1 : 0); i++) ev.push(later(w + i * 0.62, (s, L, out, t) => { const m = lairMouth(L), a = Math.atan2(s.py - m.y, s.px - m.x);
+      for (let j = -2; j <= 2; j++) out.push(fly(t, 2, m.x, m.y, m.x + Math.cos(a + j * 0.23), m.y + Math.sin(a + j * 0.23), 320, 10, 'fire', 1)); }));
   } },
-  pools: { warn: 1.4, build(ev, w, p, px) {
-    const set = (t, first) => { const xs = [first];
-      for (let i = 0; i < 60 && xs.length < 3; i++) { const x = rnd(46, W - 46); if (xs.every(q => Math.abs(q - x) >= 150)) xs.push(x); }
-      for (const x of xs) ev.push(zone(t, t + 0.55, x, 44, 'pool', 2)); };
-    const first = clamp(px, 46, W - 46); set(w, first);
-    if (p >= 2) set(w + 1.05, first < W / 2 ? first + 88 : first - 88);
-    if (p >= 4) set(w + 2.1, first);
+  rings: { warn: 1.3, build(ev, w, p, px, py, L) {       // rings of fire rolling out from the dragon
+    for (let i = 0; i < 2 + (p >= 2 ? 1 : 0) + (p >= 4 ? 1 : 0); i++) ringAt(ev, w - 0.45 + i * 0.8, L.dx, MOUTH_Y - 40, i ? -999 : px, i ? -999 : py, 'ring', 1);
   } },
-  sweep: { warn: 1.4, build(ev, w, p, px, L, a) {
-    const d = sideOf(px), edge = v => d < 0 ? v : W - v; a.side = d;
-    ev.push(zone(w, w + 1.3, edge(-30), 26, 'beam', 2, edge(290)));
-    if (p >= 3) ev.push(zone(w + 2.3, w + 3.5, edge(W + 30), 26, 'beam', 2, edge(200)));
+  lines: { warn: 1.0, build(ev, w, p) {                  // seams in the floor that cross where you are
+    for (let i = 0; i < 3 + (p >= 3 ? 1 : 0); i++) ev.push(later(w - 0.85 + i * 0.95, (s, L, out, t) => { const a = rnd(0, Math.PI);
+      out.push(lineAt(t + 0.85, s.px, s.py, a, 'seam', 2), lineAt(t + 0.85, inX(s.px + rnd(-150, 150)), inY(s.py + rnd(-110, 110)), a + rnd(1, 2.1), 'seam', 2)); }));
   } },
-  meteors: { warn: 1.2, build(ev, w, p, px) {
-    for (let i = 0; i < 8 + 2 * p; i++) { const X = i % 4 === 0 ? px : rnd(24, W - 24); ev.push(ball(w - 0.9 + i * 0.24, 0.95, X, 'meteor', 1, X - 70, -40)); }
+  closing: { warn: 1.2, build(ev, w, p, px, py) {        // the floor burns in from all sides, leaving one round island that then moves
+    const pick = (ax, ay, far) => { let x, y; for (let i = 0; i < 40; i++) { x = rnd(120, W - 120); y = rnd(TOP + 70, BOT - 70); if (Math.hypot(x - ax, y - ay) > far) break; } return [x, y]; };
+    const [x, y] = pick(px, py, 140); let x2, y2; for (let i = 0; i < 40; i++) { [x2, y2] = pick(x, y, 80); if (Math.hypot(x2 - x, y2 - y) < 190) break; }
+    const hold = 2.3; ev.push({ k: 'out', t0: w, t1: w + hold + 2, x, y, x2, y2, R: 92 - 4 * p, shrink: 1.9, hold, look: 'lava', dmg: 2 });
   } },
-  geysers: { warn: 1.3, build(ev, w, p, px, L, a) {
-    const d = sideOf(px); a.side = d;
-    const wave = (t, dir, near) => {
-      let hole = 0; for (let i = 0; i < 30; i++) { hole = clamp(near + rnd(-160, 160), 60, W - 60); if (Math.abs(hole - px) > 70) break; }
-      for (let i = 0; i < 10; i++) { const x = 24 + i * 48; if (Math.abs(x - hole) < 50) continue; ev.push(zone(t + (dir < 0 ? i : 9 - i) * 0.13, t + (dir < 0 ? i : 9 - i) * 0.13 + 0.4, x, 21, 'geyser', 2)); }
-      return hole;
-    };
-    const h = wave(w, d, px);
-    if (p >= 3) wave(w + 1.9, -d, h);
+  hunter: { warn: 1.0, build(ev, w, p) {                 // fire bursts up wherever you just were: standing still burns
+    for (let i = 0; i < 9 + p; i++) ev.push(later(w - 0.7 + i * 0.34, (s, L, out, t) => out.push(disc(t + 0.7, t + 1.7, s.px, s.py, 40, 'pool', 1))));
   } },
-  gust: { warn: 1.2, build(ev, w, p, px, L, a) {
-    const d = px < 120 ? 1 : px > W - 120 ? -1 : Math.random() < 0.5 ? -1 : 1; a.side = d;       // d = the way the wind blows
-    a.push = { t0: w - 0.35, t1: w + 2.6, v: d * (100 + 8 * p) };
-    ev.push(zone(w + 0.35, w + 2.6, d < 0 ? 0 : W, 115, 'fissure', 2));
-    for (let i = 0; i < p; i++) ev.push(ball(w + 0.1 + i * 0.45, 0.85, rnd(110, W - 110), 'fire', 1, rnd(150, 330), MOUTH_Y));
+  meteors: { warn: 1.1, build(ev, w, p) {
+    for (let i = 0; i < 12 + 2 * p; i++) ev.push(later(Math.max(0.1, w - 0.9 + i * 0.2), (s, L, out, t) => {
+      out.push(disc(t + 0.9, t + 1.15, i % 3 ? rnd(30, W - 30) : s.px, i % 3 ? rnd(TOP, BOT) : s.py, 36, 'meteor', 1)); }));
   } },
-  tail: { warn: 1.7, build(ev, w, p, px, L, a) {
-    const d = sideOf(px); a.side = d;
-    const slam = (t, side) => ev.push(zone(t, t + 0.35, side < 0 ? 125 : W - 125, 130, 'tail', 2));
-    slam(w, d); slam(w + 1.15, -d);
-    if (p >= 3) slam(w + 2.3, d);
+  charge: { warn: 1.3, build(ev, w, p) {                 // the whole dragon tears across the floor: get out of its road and around it
+    for (let i = 0; i < 2 + (p >= 3 ? 1 : 0); i++) ev.push(later(w - 1 + i * 1.5, (s, L, out, t) => {
+      const a = i % 2 ? (s.px < W / 2 ? Math.PI - rnd(-0.25, 0.45) : rnd(-0.25, 0.45)) : Math.PI / 2 + rnd(-0.7, 0.7), x0 = s.px - Math.cos(a) * 520, y0 = s.py - Math.sin(a) * 520;
+      out.push(fly(t + 1, 1.7, x0, y0, s.px, s.py, 620, 58, 'charge', 2)); }));
   } },
-  black: { warn: 1.8, build(ev, w, p, px) { ev.push(zone(w, w + 0.7, clamp(px, 65, W - 65), 65, 'black', 4)); } },
-  spiral: { warn: 1.3, build(ev, w, p, px, L, a) {
-    const d = Math.random() < 0.5 ? -1 : 1, phi = Math.asin(clamp((px - 240) / 205, -1, 1)) * d; a.side = d;    // the first ember is aimed at you
-    for (let i = 0; i < 12 + 2 * p; i++) ev.push(ball(w - 0.8 + i * 0.17, 0.85, 240 + d * 205 * Math.sin(phi + i * 0.43), i % 2 ? 'ember' : 'fire', 1, L.dx, MOUTH_Y));
+  walls: { warn: 1.3, build(ev, w, p) {                  // walls of flame sweep the floor, each with one opening
+    for (let i = 0; i < 2 + (p >= 3 ? 1 : 0); i++) ev.push(later(w - 0.7 + i * 1.7, (s, L, out, t) => {
+      const y = i % 2 === 0, at = y ? s.px : s.py, lo = y ? 80 : TOP + 40, hi = y ? W - 80 : BOT - 40;
+      let gap; for (let j = 0; j < 30; j++) { gap = rnd(lo, hi); const d = Math.abs(gap - at); if (d > 90 && d < 230) break; }
+      const fromLow = y ? s.py > (TOP + BOT) / 2 : s.px > W / 2;          // starts on the far side from you
+      const p0 = y ? (fromLow ? TOP - 70 : BOT + 60) : (fromLow ? -30 : W + 30), v = (fromLow ? 1 : -1) * (y ? 190 : 220);
+      out.push({ k: 'wall', t0: t + 0.7, t1: t + 0.7 + (y ? 2.6 : 2.5), axis: y ? 'y' : 'x', p0, v, gap, gh: 62, look: 'wall', dmg: 2 }); }));
   } },
-  ring: { warn: 1.4, build(ev, w, p, px, L) {
-    const from = { x: L.dx, y: MOUTH_Y }, T = X => Math.hypot(X - from.x, 710 - from.y) / 430;
-    for (let i = 0; i < (p >= 4 ? 3 : 2); i++) wallOfFire(ev, w - 0.5 + i * 0.85, T, i ? -999 : px, 'ring', 1, from, openings(i ? rnd(40, 440) : px));
+  pinwheel: { warn: 1.3, build(ev, w, p, px, py) {       // arms of flame turning about a point: circle with them
+    const x = clamp(px + (px < W / 2 ? 110 : -110), 130, W - 130), y = clamp(py + rnd(-60, 60), TOP + 80, BOT - 80), n = p >= 3 ? 4 : 3, dir = Math.random() < 0.5 ? -1 : 1;
+    ev.push({ k: 'spoke', t0: w, t1: w + 3.6, x, y, n, a0: Math.atan2(py - y, px - x) + Math.PI / n, w: dir * (0.75 + 0.05 * p), look: 'spoke', dmg: 1 });
   } },
-  wisps: { warn: 1.2, build(ev, w, p, px, L) {
-    for (let i = 0; i < 2 + p; i++) ev.push({ k: 'wisp', t0: w - 0.3 + i * 0.6, x: L.dx + (i % 2 ? 130 : -130), y: 270, look: 'wisp', dmg: 1, born: false });
+  wisps: { warn: 1.1, build(ev, w, p) {
+    for (let i = 0; i < 2 + p; i++) ev.push({ k: 'wisp', t0: w - 0.3 + i * 0.55, t1: w - 0.3 + i * 0.55 + 3.6, x: i % 2 ? W - 20 : 20, y: 330, vx: 0, vy: 0, look: 'wisp', dmg: 1, born: false });
   } },
-  dive: { warn: 1.3, build(ev, w, p, px, L, a) {
-    const x = clamp(px, 100, W - 100); a.x = x;
-    ev.push(zone(w + 0.2, w + 0.65, x, 96, 'dive', 2));
-    for (const sg of [-1, 1]) ev.push(zone(w + 1.25, w + 1.75, clamp(x + sg * 190, 30, W - 30), 34, 'pool', 2));
+  black: { warn: 1.5, build(ev, w, p) {                  // black fire gathers under you, then spits a ring
+    for (let i = 0; i < 1 + (p >= 4 ? 1 : 0); i++) ev.push(later(w - 0.75 + i * 1.5, (s, L, out, t) => {
+      out.push(disc(t + 0.75, t + 1.35, s.px, s.py, 70, 'black', 4));
+      ringAt(out, t + 1.35, s.px, s.py, -999, -999, 'ring', 1, 190); const r = out[out.length - 1], a = rnd(0, TAU); r.gaps = [a, a + 2.1, a + 4.2]; r.h = 0.5; }));
   } },
 };
 
-// what can hurt at time t: [centre, half-width] pairs (before the ship's own size is added)
-function eventAt(e, t) {
-  if (e.k === 'zone') return t < e.t0 || t > e.t1 ? null : [e.a + (e.b - e.a) * smooth((t - e.t0) / (e.t1 - e.t0)), e.half];
-  const u = (t - e.t0) / e.T;
-  if (u < 0 || u > 1.12 || Math.abs(e.y0 + (710 - e.y0) * u - 710) > 20) return null;
-  return [e.x0 + (e.X - e.x0) * u, 10];
-}
-const reachOf = (e, half, r) => half + r * (e.k === 'zone' ? 0.4 : 0.7);
-
-// Is there a way through, for a ship moving no faster than a sluggish Tank, after taking a moment to react? Returns the table of safe places, or null.
-function planSafe(a, r, x0, delay, margin = 3, from = 0) {
-  const DT = 0.04, CW = 10, M = Math.floor((W - 2 * r) / CW) + 1, N = Math.max(2, Math.ceil((a.end - from) / DT) + 1);
-  const bad = Array.from({ length: N }, () => new Uint8Array(M));
-  for (let n = 0; n < N; n++) { const t = from + n * DT;
-    for (const e of a.ev) { if (e.k === 'wisp') continue; const h = eventAt(e, t); if (!h) continue;
-      const w = reachOf(e, h[1], r) + margin;
-      for (let i = Math.max(0, Math.ceil((h[0] - w - r) / CW)); i < M && r + i * CW < h[0] + w; i++) bad[n][i] = 1; } }
-  const V = Array.from({ length: N }, () => new Uint8Array(M)), delayN = Math.round(delay / DT);
-  const moves = n => {                                   // how many cells the ship can shift in one step, wind included
-    const t = from + n * DT, P = a.push && t >= a.push.t0 && t <= a.push.t1 ? a.push.v : 0;
-    const drift = Math.floor((n + 1) * Math.abs(P) * DT / CW) - Math.floor(n * Math.abs(P) * DT / CW), d = P < 0 ? -drift : drift;
-    if (n < delayN) return [d];
-    if (!P) return [0, -1, 1];
-    return [d, d - 1, d + 1].filter(v => Math.abs(v) <= 1 || Math.sign(v) === Math.sign(P));
-  };
-  for (let i = 0; i < M; i++) V[N - 1][i] = bad[N - 1][i] ? 0 : 1;
-  for (let n = N - 2; n >= 0; n--) { const mv = moves(n);
-    for (let i = 0; i < M; i++) if (!bad[n][i] && mv.some(d => V[n + 1][clamp(i + d, 0, M - 1)])) V[n][i] = 1; }
-  const start = clamp(Math.round((x0 - r) / CW), 0, M - 1);
-  return V[0][start] ? { V, moves, start, DT, CW, M, N, from } : null;
+// Is there a way through, for a ship no faster than a sluggish Tank, after a moment to react? Returns the reachable places step by step, or null.
+const PDT = 0.08, PCW = 20;
+function planSafe(a, r, x0, y0, delay, margin = 2, from = a.t) {
+  const M = Math.floor((W - 2 * r) / PCW) + 1, R = Math.floor((BOT - TOP) / PCW) + 1, pad = r * 0.7 + margin;
+  const live = a.ev.filter(e => !e.off && !e.wait && e.k !== 'wisp' && e.t1 > from);
+  const N = Math.max(2, Math.ceil((Math.max(from + delay, ...live.map(e => e.t1)) - from) / PDT) + 2);
+  const i0 = clamp(Math.round((x0 - r) / PCW), 0, M - 1), j0 = clamp(Math.round((y0 - TOP) / PCW), 0, R - 1);
+  let cur = [j0 * M + i0]; const back = [], delayN = Math.round(delay / PDT);
+  for (let n = 1; n < N; n++) {
+    const t = from + n * PDT, now = live.filter(e => e.t1 >= t - PDT && e.t0 <= t), par = new Int16Array(M * R).fill(-1), next = [];
+    for (const c of cur) { const ci = c % M, cj = c / M | 0;
+      for (let d = 0; d < (n <= delayN ? 1 : 5); d++) {
+        const i = ci + [0, 1, -1, 0, 0][d], j = cj + [0, 0, 0, 1, -1][d]; if (i < 0 || i >= M || j < 0 || j >= R) continue;
+        const k = j * M + i; if (par[k] >= 0) continue;
+        const x = r + i * PCW, y = TOP + j * PCW; let bad = false;
+        const mx = (x + r + ci * PCW) / 2, my = (y + TOP + cj * PCW) / 2;          // the point passed halfway there counts too
+        for (const e of now) if (hitsAt(e, t, x, y, pad) || hitsAt(e, t - PDT / 2, x, y, pad) || hitsAt(e, t - PDT / 2, mx, my, pad)) { bad = true; break; }
+        if (now.some(e => e.t0 > t - PDT && hitsAt(e, Math.max(e.t0, t - PDT / 2), r + ci * PCW, TOP + cj * PCW, pad))) continue;      // it goes off before the ship has left
+        if (bad) continue;
+        par[k] = c; next.push(k);
+      } }
+    if (!next.length) return null;
+    back.push(par); cur = next;
+  }
+  return { back, last: cur, M, from, r };
 }
 
-function makeAttack(types, p, px) {
-  const L = state.lair, a = { types, t: 0, ev: [], side: 0, push: null, x: px, warn: 0 };
+function makeAttack(types, p, px, py) {
+  const L = state.lair, a = { types, t: 0, ev: [], side: px < W / 2 ? -1 : 1, warn: 0, end: 0 };
   let offset = 0;
   for (const type of types) {
     const def = ATTACKS[type], w = Math.max(WARN_MIN, def.warn * BOSS_PACE[p - 1]), ev = [];
-    def.build(ev, w, p, px, L, a);
-    for (const e of ev) { e.t0 += offset; if (e.t1 !== undefined) e.t1 += offset; e.type = type; }
+    def.build(ev, w, p, px, py, L);
+    for (const e of ev) { e.t0 += offset; e.t1 += offset; if (e.at !== undefined) e.at += offset; e.type = type; }
     a.ev.push(...ev);
     if (!offset) a.warn = w;
     offset += 0.9;
   }
-  a.end = Math.max(...a.ev.map(e => e.k === 'ball' ? e.t0 + e.T * 1.12 : e.k === 'zone' ? e.t1 : e.t0 + 2.3)) + 0.1;
+  a.end = Math.max(...a.ev.map(e => e.t1)) + 0.1;
   return a;
 }
 function fairAttack(types, p) {                          // only ever send an attack that leaves a way through
   const s = state;
-  for (let i = 0; i < 12; i++) {
-    const a = makeAttack(i < 8 ? types : types.slice(0, 1), p, s.px);
-    if (planSafe(a, s.r, s.px, 0.45, 6)) return a;          // with a little room to spare
+  for (let i = 0; i < 10; i++) {
+    const a = makeAttack(i < 7 ? types : types.slice(0, 1), p, s.px, s.py);
+    if (planSafe(a, s.r, s.px, s.py, 0.45, 7, 0)) return a;
   }
-  return makeAttack(['meteors'], 1, s.px);
+  return makeAttack(['meteors'], 1, s.px, s.py);
 }
 
 function bossAttack() {                                  // new tricks first in each phase, then everything learned, and pairs at the end
@@ -823,11 +856,10 @@ function bossAttack() {                                  // new tricks first in 
   if (L.bagPhase !== p) { L.bagPhase = p; L.bag = BOSS_NEW[p - 1].slice().sort(() => Math.random() - 0.5); }
   if (!L.bag.length) {
     const known = BOSS_NEW.slice(0, p).flat().sort(() => Math.random() - 0.5);
-    L.bag = p < 4 ? known : known.slice(0, 7).concat(BOSS_COMBOS.slice().sort(() => Math.random() - 0.5).slice(0, 5)).sort(() => Math.random() - 0.5);
+    L.bag = p < 4 ? known : known.slice(0, 6).concat(BOSS_COMBOS).sort(() => Math.random() - 0.5);
+    if (L.bag[L.bag.length - 1] === L.last) L.bag.unshift(L.bag.pop());      // never the same trick twice running
   }
-  let pick = L.bag.pop();
-  if (p === 4 && !Array.isArray(pick) && Math.random() < 0.35) pick = BOSS_COMBOS.find(c => c[0] === pick) || pick;
-  const types = Array.isArray(pick) ? pick : [pick];
+  const pick = L.bag.pop(), types = Array.isArray(pick) ? pick : [pick];
   L.last = types[0];
   return fairAttack(types, p);
 }
@@ -842,40 +874,46 @@ function bossHurt(units) {
 }
 
 function stepAttack(a, dt) {
-  const s = state;
+  const s = state, L = s.lair;
   a.t += dt;
+  const due = a.ev.filter(e => e.k === 'later' && !e.done && a.t >= e.at);
+  for (const e of due) {                                 // choose places now; anything that would leave no way through is simply not sent
+    e.done = true; const out = []; e.make(s, L, out, a.t);
+    for (const o of out) o.type = e.type;
+    a.ev.push(...out);
+    if (planSafe(a, s.r, s.px, s.py, 0.3)) { for (const o of out) a.end = Math.max(a.end, o.t1 + 0.1); }
+    else for (const o of out) o.off = true;
+  }
+  const pad = s.r * 0.7;
   for (const e of a.ev) {
-    if (e.look === 'black' && a.t < e.t0 * 0.4) e.a = e.b = clamp(s.px, 65, W - 65);      // follows you briefly, then stays put
     if (e.k === 'wisp') {
       const age = a.t - e.t0; if (age < 0 || e.dead) continue;
-      e.born = true; e.y += 215 * dt * Math.min(1, 0.4 + age);
-      if (e.y < 590) e.x += clamp(s.px - e.x, -150 * dt, 150 * dt);            // homes, then commits
-      if (Math.hypot(e.x - s.px, e.y - s.py) < 11 + s.r * 0.7 && bossHurt(e.dmg)) e.dead = true;
-      if (e.y > H + 30) e.dead = true;
+      e.born = true;
+      if (age < 2.1) { const dx = s.px - e.x, dy = s.py - e.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, dt * 3); e.vx += (dx / d * 170 - e.vx) * k; e.vy += (dy / d * 170 - e.vy) * k; }   // hunts, then commits
+      e.x += e.vx * dt; e.y += e.vy * dt;
+      if (Math.hypot(e.x - s.px, e.y - s.py) < 11 + pad && bossHurt(e.dmg)) e.dead = true;
+      if (age > 3.6) e.dead = true;
       continue;
     }
-    if (e.hit) continue;
-    const h = eventAt(e, a.t);
-    if (h && Math.abs(s.px - h[0]) < reachOf(e, h[1], s.r) && bossHurt(e.dmg)) e.hit = true;
+    if (e.k === 'later' || e.hit) continue;
+    if (hitsAt(e, a.t, s.px, s.py, pad) && bossHurt(e.dmg) && e.k !== 'out') e.hit = true;
   }
-  if (a.push && a.t >= a.push.t0 && a.t <= a.push.t1) s.fx.push += a.push.v;
 }
 
 // how the dragon holds itself before and during each attack: the warning you learn to read
 const POSES = {
-  calm:    { eye: '#ffc61a', throat: null,      jaw: 0.1, hx: 0,  hr: 0,   hy: 0,   wing: 1,    lean: 0,    size: 1 },
-  fan:     { eye: '#ff9a1a', throat: '#ff8a1a', jaw: 1,   hx: 0,  hr: 0,   hy: 8,   wing: 1.05, lean: 0,    size: 1.03 },
-  pools:   { eye: '#ff4a1a', throat: '#c8200a', jaw: 0.2, hx: 0,  hr: 0,   hy: 26,  wing: 0.8,  lean: 0,    size: 1 },
-  sweep:   { eye: '#ffe680', throat: '#fff0a0', jaw: 0.8, hx: 48, hr: 0.5, hy: 0,   wing: 1,    lean: 0,    size: 1, sided: true },
-  meteors: { eye: '#ffffff', throat: '#ffb070', jaw: 0.6, hx: 0,  hr: 0,   hy: -30, wing: 1.3,  lean: 0,    size: 1 },
-  geysers: { eye: '#ffb000', throat: null,      jaw: 0.1, hx: 30, hr: 0.2, hy: 12,  wing: 0.9,  lean: 0.14, size: 1, sided: true },
-  gust:    { eye: '#bfe8ff', throat: null,      jaw: 0.3, hx: 0,  hr: 0,   hy: -8,  wing: 1.35, lean: 0.07, size: 1, sided: true, flap: true },
-  tail:    { eye: '#ff6a3a', throat: null,      jaw: 0.1, hx: -38, hr: -0.3, hy: 0, wing: 0.9,  lean: -0.17, size: 1, sided: true },
-  black:   { eye: '#b04aff', throat: '#3a0060', jaw: 1,   hx: 0,  hr: 0,   hy: -6,  wing: 0.55, lean: 0,    size: 0.96 },
-  spiral:  { eye: '#ff6ad0', throat: '#ff4aa0', jaw: 0.7, hx: 26, hr: 0.25, hy: 0,  wing: 1,    lean: 0,    size: 1, sway: true },
-  ring:    { eye: '#ff3040', throat: '#ff5020', jaw: 0,   hx: 0,  hr: 0,   hy: -18, wing: 0.7,  lean: 0,    size: 0.86 },
-  wisps:   { eye: '#4affc0', throat: '#20d090', jaw: 0.4, hx: 0,  hr: 0,   hy: -4,  wing: 1.15, lean: 0,    size: 1 },
-  dive:    { eye: '#ff2a2a', throat: null,      jaw: 0.3, hx: 0,  hr: 0,   hy: 10,  wing: 1.3,  lean: 0,    size: 1.1 },
+  calm:     { eye: '#ffc61a', throat: null,      jaw: 0.1, hx: 0,  hr: 0,    hy: 0,   wing: 1,    lean: 0,     size: 1 },
+  volley:   { eye: '#ff9a1a', throat: '#ff8a1a', jaw: 1,   hx: 0,  hr: 0,    hy: 8,   wing: 1.05, lean: 0,     size: 1.03 },
+  rings:    { eye: '#ff3040', throat: '#ff5020', jaw: 0,   hx: 0,  hr: 0,    hy: -18, wing: 0.7,  lean: 0,     size: 0.86 },
+  lines:    { eye: '#ffe680', throat: '#fff0a0', jaw: 0.4, hx: 40, hr: 0.45, hy: 14,  wing: 1,    lean: 0,     size: 1, sway: true },
+  closing:  { eye: '#ffb000', throat: '#c8200a', jaw: 0.5, hx: 0,  hr: 0,    hy: 30,  wing: 1.35, lean: 0,     size: 1.05 },
+  hunter:   { eye: '#ff4a1a', throat: null,      jaw: 0.2, hx: 30, hr: 0.2,  hy: 20,  wing: 0.8,  lean: 0.12,  size: 1, sided: true },
+  meteors:  { eye: '#ffffff', throat: '#ffb070', jaw: 0.6, hx: 0,  hr: 0,    hy: -30, wing: 1.3,  lean: 0,     size: 1 },
+  charge:   { eye: '#ff2a2a', throat: null,      jaw: 0.3, hx: 0,  hr: 0,    hy: 10,  wing: 1.3,  lean: 0,     size: 1.1 },
+  walls:    { eye: '#bfe8ff', throat: null,      jaw: 0.3, hx: 0,  hr: 0,    hy: -8,  wing: 1.35, lean: 0.07,  size: 1, sided: true, flap: true },
+  pinwheel: { eye: '#ff6ad0', throat: '#ff4aa0', jaw: 0.7, hx: 26, hr: 0.25, hy: 0,   wing: 1,    lean: 0,     size: 1, sway: true },
+  wisps:    { eye: '#4affc0', throat: '#20d090', jaw: 0.4, hx: 0,  hr: 0,    hy: -4,  wing: 1.15, lean: 0,     size: 1 },
+  black:    { eye: '#b04aff', throat: '#3a0060', jaw: 1,   hx: 0,  hr: 0,    hy: -6,  wing: 0.55, lean: 0,     size: 0.96 },
 };
 function stepPose(L, rdt) {
   const a = L.atk; L.look = a ? a.types[a.types.length > 1 && a.t > a.warn ? 1 : 0] : 'calm';
@@ -883,11 +921,9 @@ function stepPose(L, rdt) {
   const sway = P.sway ? Math.sin(L.clock * 6) : 1;
   const want = { hx: P.hx * d * sway, hr: -P.hr * d * sway, hy: P.hy, jaw: L.roar ? 1 : P.jaw, wing: P.wing + (P.flap ? 0.25 * Math.sin(L.clock * 11) : 0), lean: P.lean * d, size: P.size, glow: P.throat ? 1 : 0 };
   for (const key in want) q[key] += (want[key] - q[key]) * k;
-  let dive = 0;
-  if (a && a.types.includes('dive')) { const e = a.ev.find(v => v.look === 'dive'), t = a.t;
-    dive = t < e.t0 - 0.25 ? -0.12 * clamp((t - 0.3) / (e.t0 - 0.55), 0, 1) : t < e.t0 ? smooth((t - e.t0 + 0.25) / 0.25) : t < e.t1 ? 1 : 1 - smooth(clamp((t - e.t1) / 0.6, 0, 1));
-    L.diveX = e.a; }
-  L.dive = dive;
+  const c = a && a.ev.find(e => e.look === 'charge' && !e.off && a.t > e.t0 - 0.3 && a.t < e.t1);      // during a charge the dragon itself is what crosses the floor
+  if (c) { const u = clamp(a.t - c.t0, 0, c.t1 - c.t0); L.diveX = c.x0 + c.vx * u; L.diveY = c.y0 + c.vy * u; L.dive = a.t < c.t0 ? smooth((a.t - c.t0 + 0.3) / 0.3) : 1; }
+  else L.dive = Math.max(0, L.dive - rdt * 3);
 }
 
 function updateLair(dt, rdt) {
@@ -918,7 +954,7 @@ function fireShot() {
   const s = state, L = s.lair; if (!L || !L.bt) return;
   const wp = weakPos(L), d = Math.hypot(aimX - wp.x, aimY - wp.y);
   const sc = stoneScale(L);
-  L.bt = null;
+  L.bt = null; mouseX = null; s.vx = s.vy = 0;          // the ship holds still until you steer again, rather than flying off to where you aimed
   if (d > R_HIT * sc) { L.meter = METER.miss; L.wait = 0.8; s.floats.push({ x: aimX, y: aimY, t: 0, text: 'MISS', color: '#f88' }); return; }
   L.hits++; L.meter = 0; L.recoil = 1; L.atk = null; L.roar = { t: 0, dur: 2.2 };
   s.floats.push({ x: wp.x, y: 280, t: 0, text: d <= R_PERFECT * sc ? 'PERFECT' : 'HIT', color: d <= R_PERFECT * sc ? '#ffe066' : '#ffd2a8' });
@@ -967,14 +1003,15 @@ function update(rdt) {
     return;
   }
   if (s.over) return;
+  if (s.lair && s.lair.card) { s.lair.cardT += rdt; s.lair.clock += rdt; return; }
 
   const fx = s.fx; s.fx = newFx();                       // hazards wrote this last frame; they write the next one during this frame
-  const fwd = keys.ArrowUp || keys.w || mouseFwd, back = keys.ArrowDown || keys.s || mouseBack;
+  const fwd = !s.lair && (keys.ArrowUp || keys.w || mouseFwd), back = !s.lair && (keys.ArrowDown || keys.s || mouseBack);   // in the lair up and down fly the ship instead
   const target = fwd && !back ? 1.3 : back && !fwd ? 0.75 : 1;
   s.boost += (target - s.boost) * Math.min(1, dt * 6);   // ease into faster/slower
   s.bsp += ((s.biome.speed || 1) - s.bsp) * Math.min(1, dt * 1.5);
   // base speed climbs quickly at first, then keeps creeping up (no hard cap). The lair runs at a steady pace.
-  s.speed = (L ? 280 : (190 + 140 * (1 - Math.exp(-s.dist / 6000)) + 260 * (1 - Math.exp(-s.dist / 160000))) * s.bsp) * s.boost * build.speed * fx.speed;
+  s.speed = (L ? 280 : (190 + 140 * (1 - Math.exp(-s.dist / 8800)) + 260 * (1 - Math.exp(-s.dist / 235000))) * s.bsp) * s.boost * build.speed * fx.speed;
   const dy = s.speed * dt;
   s.dist += dy;
   if (!L) { s.distScore += dy / 10 * levelMult(s.dist) * build.score; s.normScore += dy / 10 * levelMult(s.dist) * rankMult(); }   // normScore is the score the rank is read from
@@ -985,7 +1022,8 @@ function update(rdt) {
   // Steering is momentum-based: the ship eases toward the mouse, and with keys it accelerates and glides to a stop.
   // Biomes can change it (Arctic glides, the Moon floats). Frozen while aiming in bullet time.
   const st = build.steer * (s.biome.steer || 1) * fx.grip, slick = fx.slick;
-  if (!(L && L.bt)) {
+  if (L) { if (!L.bt) flyShip(s, dt, st, fx, slick); }   // the lair: free flight over the lower half
+  else {
     const prev = s.px;
     if (mouseX !== null) {
       const step = ((fx.reverse ? W - mouseX : mouseX) - s.px) * Math.min(1, dt * 7 * st * (1 - .8 * slick));          // exponential ease, fast when far, gentle when near
@@ -1049,7 +1087,7 @@ function update(rdt) {
   updateHazards(dt, dy);
   s.obstacles = s.obstacles.filter(o => o.y < H + 10);
   for (const c of s.coins)                             // slipped past the ship uncollected: that chain is no longer clean
-    if (!c.got && !c.missed && c.y > s.py + 30) { c.missed = true; if (c.chain) c.chain.broken = true; }
+    if (!c.got && !c.missed && c.y > (s.lair ? H - 25 : s.py + 30)) { c.missed = true; if (c.chain) c.chain.broken = true; }
   s.coins = s.coins.filter(c => c.y < H + 40 && !c.got && !(c.active && c.y < -40));   // a plus that outruns the screen is gone
 
   s.inv = Math.max(0, s.inv - rdt); s.hurt = Math.max(0, s.hurt - rdt);
@@ -2086,7 +2124,7 @@ function cracks(x, y, half, col, seed, grow = 1) {        // jagged splits in th
 
 function drawDragon(s, L) {
   const art = bossArt || (bossArt = paintBoss()), q = L.pose, wp = weakPos(L), fall = s.win ? s.winT : 0, dv = L.dive;
-  const x = wp.x + (L.diveX - wp.x) * Math.max(0, dv), y = wp.y + fall * 45 + dv * (600 - wp.y);
+  const x = wp.x + (L.diveX - wp.x) * Math.max(0, dv), y = wp.y + fall * 45 + dv * (L.diveY - wp.y);
   ctx.save(); ctx.globalAlpha = Math.max(0, 1 - fall / 2.6);
   ctx.translate(x, y); ctx.rotate(q.lean + Math.sin(L.clock * 0.9) * 0.03 + fall * 0.05); ctx.scale(q.size, q.size);
   const beat = q.wing * (1 + 0.05 * Math.sin(L.clock * 3.2));
@@ -2116,87 +2154,91 @@ function drawMotes(s, L) {
   ctx.fillStyle = col; ctx.globalAlpha = 0.35 + 0.45 * k;
   for (let i = 0; i < 16; i++) {
     const u = (L.clock * 0.9 + i * 0.137) % 1, an = i * 2.4; let x, y;
-    if (look === 'fan' || look === 'black' || look === 'sweep') { x = m.x + Math.cos(an) * 70 * (1 - u) + (look === 'sweep' ? a.side * 30 * (1 - u) : 0); y = m.y + Math.sin(an) * 50 * (1 - u); }   // drawn into the mouth
-    else if (look === 'ring') { const r = 130 * (1 - u) + 28; x = wp.x + Math.cos(an) * r; y = wp.y + Math.sin(an) * r; }
-    else if (look === 'spiral') { const r = 26 + 40 * u; x = m.x + Math.cos(an + L.clock * 7) * r; y = m.y + Math.sin(an + L.clock * 7) * r * 0.6; }
+    if (look === 'volley' || look === 'black') { x = m.x + Math.cos(an) * 70 * (1 - u); y = m.y + Math.sin(an) * 50 * (1 - u); }   // drawn into the mouth
+    else if (look === 'rings') { const r = 130 * (1 - u) + 28; x = wp.x + Math.cos(an) * r; y = wp.y + Math.sin(an) * r; }
+    else if (look === 'pinwheel') { const r = 26 + 40 * u; x = m.x + Math.cos(an + L.clock * 7) * r; y = m.y + Math.sin(an + L.clock * 7) * r * 0.6; }
     else if (look === 'meteors') { x = m.x + Math.sin(an) * 60 * u; y = m.y - 40 - 200 * u; }
-    else if (look === 'wisps') { x = wp.x + (i % 2 ? 130 : -130) + Math.sin(an + L.clock * 3) * 22; y = wp.y + 130 - 70 * u; }
-    else if (look === 'gust') { x = ((a.side > 0 ? u : 1 - u) * (W + 80) + i * 31) % (W + 80) - 40; y = 330 + (i * 83) % 420; }
+    else if (look === 'wisps') { x = (i % 2 ? W - 30 : 30) + Math.sin(an + L.clock * 3) * 22; y = 370 - 70 * u; }
+    else if (look === 'walls') { x = ((a.side > 0 ? u : 1 - u) * (W + 80) + i * 31) % (W + 80) - 40; y = 330 + (i * 83) % 420; }
+    else if (look === 'closing') { const r = 320 - 220 * u; x = W / 2 + Math.cos(an) * r; y = 590 + Math.sin(an) * r * 0.75; }
+    else if (look === 'hunter') { x = s.px + Math.sin(an) * 26; y = s.py + 12 - 30 * u; }
+    else if (look === 'lines') { x = (i * 67 + L.clock * 120) % W; y = TOP + (i * 83) % (BOT - TOP); }
     else break;
     ctx.beginPath(); ctx.arc(x, y, 1.6 + (i % 3), 0, TAU); ctx.fill();
   }
   ctx.globalAlpha = 1;
 }
 
+function stroke(w, col) { ctx.lineWidth = w; ctx.strokeStyle = col; ctx.stroke(); }
+function ringPath(e, R) {                                // the ring without its openings
+  const gs = e.gaps.map(g => ((g % TAU) + TAU) % TAU).sort((p, q) => p - q);
+  for (let i = 0; i < gs.length; i++) { const from = gs[i] + e.h, to = i + 1 < gs.length ? gs[i + 1] - e.h : gs[0] + TAU - e.h; if (to > from) { ctx.beginPath(); ctx.arc(e.x, e.y, R, from, to); stroke(17, 'rgba(255,60,40,.55)'); stroke(8, '#ff7a30'); stroke(3, '#ffd890'); } }
+}
+function spokes(e, ang, w, col) { ctx.beginPath(); for (let i = 0; i < e.n; i++) { const a = ang + i * TAU / e.n; ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + Math.cos(a) * 440, e.y + Math.sin(a) * 440); } stroke(w, col); }
+const lineEnds = e => { ctx.beginPath(); ctx.moveTo(e.x - e.nx * 800, e.y - e.ny * 800); ctx.lineTo(e.x + e.nx * 800, e.y + e.ny * 800); };
+function outside(x, y, R, col) { ctx.beginPath(); ctx.rect(0, TOP - 30, W, H - TOP + 30); ctx.arc(x, y, Math.max(1, R), 0, TAU); ctx.fillStyle = col; ctx.fill('evenodd'); }
+function outsideFloor(x, y, R, col) { ctx.save(); ctx.beginPath(); ctx.rect(0, TOP - 30, W, H - TOP + 30); ctx.clip(); outside(x, y, R, col); ctx.restore(); }
+
 function drawHints(s, L) {                               // faint signs on the floor where something is about to happen
   const a = L.atk; if (!a) return;
-  const py = s.py, lead = Math.max(0.9, a.warn);
   for (let i = 0; i < a.ev.length; i++) {
-    const e = a.ev[i];
-    if (e.k === 'wisp' || a.t < e.t0 - lead || a.t >= (e.k === 'ball' ? e.t0 + e.T * 0.8 : e.t0)) continue;
+    const e = a.ev[i], lead = e.k === 'out' || e.k === 'spoke' ? a.warn : 0.9;
+    if (e.off || e.wait || e.k === 'wisp' || a.t >= e.t0 || a.t < e.t0 - lead) continue;
     const k = clamp((a.t - e.t0 + lead) / lead, 0, 1), flick = 0.75 + 0.25 * Math.sin(L.clock * 17 + i * 1.7);
     ctx.globalAlpha = (0.2 + 0.6 * k) * flick;
-    if (e.look === 'meteor') { oval(e.X, py + 6, 5 + 12 * k, 3 + 6 * k, '#000'); oval(e.X, py + 6, 2 + 3 * k, 1 + 2 * k, '#ff8a2a'); }
-    else if (e.k === 'ball') { ctx.globalAlpha *= 0.7; oval(e.X, py + 2, 2.5 + 3 * k, 2 + 1.5 * k, e.look === 'ember' ? '#ff6ad0' : '#ff9a3a'); }
-    else if (e.look === 'pool') { cracks(e.a, py, e.half, '#ff6a1a', i, 0.5 + k * 0.6); for (let j = 0; j < 3; j++) { const u = (L.clock * 2 + j / 3 + i) % 1; oval(e.a + (j - 1) * 20, py + 6 - u * 14, 2 + u * 2, 2 + u * 2, '#ffb040'); } }
-    else if (e.look === 'geyser') { cracks(e.a, py, 20, '#ffb040', i * 3, 0.4 + k * 0.7); if (e.t0 - a.t < 0.45) oval(e.a, py, 7, 4, '#ffd060'); }
-    else if (e.look === 'beam') { if (e.t0 > a.t + lead - 0.01) continue; const x = clamp(e.a, 6, W - 6); oval(x, py + 8, 16 + 30 * k, 8 + 8 * k, '#ffcf50'); cracks(x, py, 34, '#fff0a0', i, k); }
-    else if (e.look === 'fissure') cracks(clamp(e.a, 40, W - 40), py, 80, '#ff5a10', i, 0.6 + k);
-    else if (e.look === 'tail') { const d = e.a < W / 2 ? -1 : 1, edge = d < 0 ? 0 : W; ctx.globalAlpha = 0.5 + 0.5 * k;
-      flat([[edge, py - 30 - 20 * k], [edge - d * (16 + 46 * k), py - 6 + Math.sin(L.clock * 9) * 8 * k], [edge, py + 24]], '#5a1614'); ctx.strokeStyle = '#d9c4a0'; ctx.lineWidth = 2; ctx.stroke(); }
-    else if (e.look === 'black') { oval(e.a, py + 6, e.half * (0.3 + 0.7 * k), 12 + 16 * k, '#12001c'); for (let j = 0; j < 6; j++) { const u = (L.clock * 0.8 + j / 6) % 1; oval(e.a + Math.sin(j * 2.4) * e.half * 0.8, py - u * 90 * k, 3 * (1 - u) + 1, 3 * (1 - u) + 1, '#8a2ad0'); } }
-    else if (e.look === 'dive') { ctx.globalAlpha = 0.2 + 0.45 * k; oval(e.a, py + 4, 30 + e.half * 0.8 * k, 14 + 26 * k, '#000'); }
+    if (e.k === 'disc') {
+      if (e.look === 'meteor') { oval(e.x, e.y, 8 + 28 * k, 6 + 20 * k, '#000'); oval(e.x, e.y, 2 + 5 * k, 2 + 4 * k, '#ff8a2a'); }
+      else if (e.look === 'black') { oval(e.x, e.y, e.R * (0.3 + 0.7 * k), e.R * (0.3 + 0.7 * k), '#12001c'); for (let j = 0; j < 8; j++) { const u = (L.clock * 0.8 + j / 8) % 1; oval(e.x + Math.cos(j) * e.R * (1 - u), e.y + Math.sin(j) * e.R * (1 - u), 3, 3, '#8a2ad0'); } }
+      else { cracks(e.x, e.y, e.R, '#ff6a1a', i, 0.5 + k * 0.6); oval(e.x, e.y, 3 + 4 * k, 3 + 3 * k, '#ffb040'); }
+    } else if (e.k === 'line') { lineEnds(e); ctx.setLineDash([16, 9, 5, 12]); stroke(2 + 2 * k, '#fff0a0'); ctx.setLineDash([]); }
+    else if (e.k === 'ring') { ctx.beginPath(); ctx.arc(e.x, e.y, 34 + 10 * k, 0, TAU); stroke(3, '#ff5020'); }
+    else if (e.k === 'out') { ctx.globalAlpha = 0.12 + 0.25 * k; outsideFloor(e.x, e.y, 560 - 260 * k, '#c8340a'); ctx.globalAlpha = 0.6 * k * flick; ctx.beginPath(); ctx.arc(e.x, e.y, e.R, 0, TAU); ctx.setLineDash([3, 14]); stroke(2, '#ffd060'); ctx.setLineDash([]); }
+    else if (e.k === 'spoke') { spokes(e, e.a0, 3, '#ff6ad0'); ctx.beginPath(); ctx.arc(e.x, e.y, 24, -e.w * L.clock * 3, -e.w * L.clock * 3 + 4.6); stroke(3, '#ffb0e8'); }
+    else if (e.k === 'wall') { const y = e.axis === 'y', p = clamp(e.p0, y ? TOP - 20 : 8, y ? BOT + 30 : W - 8);
+      for (let j = 0; j < 14; j++) { const q = y ? (j + 0.5) * W / 14 : TOP + (j + 0.5) * (BOT - TOP) / 14; if (Math.abs(q - e.gap) > e.gh) oval(y ? q : p, y ? p : q, 4 + 6 * k, 4 + 6 * k, '#ff7a20'); } }
+    else if (e.k === 'ball' && e.look === 'charge') { ctx.globalAlpha = 0.1 + 0.3 * k; ctx.beginPath(); ctx.moveTo(e.x0, e.y0); ctx.lineTo(e.x0 + e.vx * 1.7, e.y0 + e.vy * 1.7); ctx.setLineDash([26, 30]); stroke(e.R * 1.6, '#000'); ctx.setLineDash([]); }
     ctx.globalAlpha = 1;
   }
 }
 
 function drawActive(s, L) {
   const a = L.atk; if (!a) return;
-  const art = bossArt, py = s.py, t = a.t, m = { x: L.dx + L.bx + L.pose.hx, y: MOUTH_Y + L.pose.hy };
+  const art = bossArt, t = a.t;
   for (const e of a.ev) {
-    if (e.k === 'wisp') { if (e.born && !e.dead) { for (let j = 3; j >= 0; j--) { ctx.globalAlpha = 1 - j * 0.24; spr(art.wisp, e.x + Math.sin(L.clock * 8 - j) * j * 3, e.y - j * 13, 38 - j * 6); } ctx.globalAlpha = 1; } continue; }
+    if (e.off || e.wait) continue;
+    if (e.k === 'wisp') { if (e.born && !e.dead) { for (let j = 3; j >= 0; j--) { ctx.globalAlpha = 1 - j * 0.24; spr(art.wisp, e.x - e.vx * j * 0.05, e.y - e.vy * j * 0.05, 38 - j * 6); } ctx.globalAlpha = 1; } continue; }
+    const u = t - e.t0, after = t - e.t1;
+    if (u < 0 || after > 0.2) continue;
+    ctx.globalAlpha = after > 0 ? 1 - after / 0.2 : 1;
+    const rise = Math.min(1, u / 0.1);
     if (e.k === 'ball') {
-      const u = (t - e.t0) / e.T; if (u < 0 || u > 1.12) continue;
-      const rock = e.look === 'meteor', img = rock ? art.rock : art[e.look];
-      for (let j = 3; j >= 0; j--) { const v = u - j * 0.035; if (v < 0 || (rock && j)) continue;
-        const x = e.x0 + (e.X - e.x0) * v, y = e.y0 + (py - e.y0) * v;
-        ctx.globalAlpha = 1 - j * 0.26;
-        if (rock) ctx.drawImage(img, x - 24, y - 64); else spr(img, x, y, 36 - j * 6); }
-      ctx.globalAlpha = 1; continue;
-    }
-    const after = t - e.t1;
-    if (t < e.t0 || after > 0.25) continue;
-    const u = clamp((t - e.t0) / (e.t1 - e.t0), 0, 1), x = e.a + (e.b - e.a) * smooth(u), rise = Math.min(1, (t - e.t0) / 0.1);
-    ctx.globalAlpha = after > 0 ? 1 - after / 0.25 : 1;
-    if (e.look === 'pool' || e.look === 'geyser') {
-      oval(x, py + 8, e.half, e.look === 'pool' ? 24 : 12, '#e0480a');
-      const n = e.look === 'pool' ? 3 : 1;
-      for (let j = 0; j < n; j++) jet(art.jet, x + (n > 1 ? (j - 1) * 28 : 0), py + 14, 42, (e.look === 'pool' ? 100 - Math.abs(j - 1) * 26 : 150) * rise * (1 + 0.08 * Math.sin(t * 30 + j)));
-    } else if (e.look === 'beam') {
-      if (after <= 0) { flat([[m.x - 12, m.y], [m.x + 12, m.y], [x + 34, py + 24], [x - 34, py + 24]], 'rgba(230,70,10,.75)'); flat([[m.x - 5, m.y], [m.x + 5, m.y], [x + 17, py + 24], [x - 17, py + 24]], 'rgba(255,205,70,.92)'); }
-      oval(x, py + 16, 36, 17, '#ff9a20'); for (let j = 0; j < 5; j++) spr(art.fire, x + Math.sin(t * 23 + j * 2) * 26, py - ((t * 90 + j * 19) % 60), 24);
-    } else if (e.look === 'fissure') {
-      const d = x < W / 2 ? 1 : -1, edge = d > 0 ? 0 : W;
-      oval(edge, py + 14, e.half, 22, '#c8340a');
-      for (let j = 0; j < 4; j++) jet(art.jet, edge + d * (10 + j * 29), py + 16, 40, (130 - j * 18) * (0.85 + 0.15 * Math.sin(t * 18 + j * 2)));
-    } else if (e.look === 'tail') {
-      const d = x < W / 2 ? -1 : 1, edge = d < 0 ? -10 : W + 10, tip = x - d * e.half, sl = after > 0 ? 1 : Math.min(1, 0.4 + u * 3), tx = edge + (tip - edge) * sl;
-      flat([[edge, py - 56], [edge + (tx - edge) * 0.55, py - 36], [tx, py - 2], [edge + (tx - edge) * 0.55, py + 28], [edge, py + 40]], '#6a1a18'); ctx.strokeStyle = '#140306'; ctx.lineWidth = 3; ctx.stroke();
-      for (let j = 1; j < 7; j++) { const px = edge + (tx - edge) * j / 7.5, top = py - 56 + j * 7; flat([[px - 9, top + 4], [px, top - 16], [px + 9, top + 4]], '#e2cfa6'); }
-      for (let j = 0; j < 8; j++) oval(edge + (tx - edge) * j / 8 + Math.sin(j * 5 + t * 9) * 9, py + 36, 10, 5, 'rgba(120,80,60,.6)');
-    } else if (e.look === 'black') {
-      oval(x, py + 10, e.half, 26, '#08000d');
-      ctx.globalAlpha *= 0.85; ctx.fillStyle = '#08000d'; ctx.fillRect(x - e.half, 430, e.half * 2, H - 430); ctx.globalAlpha /= 0.85;
-      for (let j = 0; j < 5; j++) jet(art.black, x - e.half + 16 + j * (e.half * 2 - 32) / 4, H - ((t * 260 + j * 71) % 130), 40, 190 + 40 * Math.sin(t * 17 + j));
-      ctx.strokeStyle = '#8a1ac0'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - e.half, H); ctx.lineTo(x - e.half, 430); ctx.lineTo(x + e.half, 430); ctx.lineTo(x + e.half, H); ctx.stroke();
-    } else if (e.look === 'dive') {
-      const g = clamp((t - e.t0) / 0.5, 0, 1); ctx.strokeStyle = `rgba(255,190,110,${1 - g})`; ctx.lineWidth = 8 * (1 - g) + 1;
-      ctx.beginPath(); ctx.ellipse(x, py + 8, 30 + g * 200, (30 + g * 200) * 0.3, 0, 0, TAU); ctx.stroke();
-      oval(x, py + 14, e.half, 22, 'rgba(230,110,30,.7)');
-      for (let j = 0; j < 7; j++) oval(x + (j - 3) * 30, py + 4 - Math.sin(g * Math.PI) * (30 + (j % 3) * 22), 5, 5, '#5a3a30');
-    }
+      if (after <= 0) {
+        if (e.look === 'charge') { for (let j = 1; j < 5; j++) spr(art.fire, e.x0 + e.vx * (u - j * 0.06), e.y0 + e.vy * (u - j * 0.06), 110 - j * 18); }
+        else for (let j = 3; j >= 0; j--) { const v = u - j * 0.028; if (v < 0) continue; ctx.globalAlpha = 1 - j * 0.26; spr(art.fire, e.x0 + e.vx * v, e.y0 + e.vy * v, 34 - j * 6); }
+      }
+    } else if (e.k === 'disc') {
+      if (e.look === 'black') { oval(e.x, e.y, e.R, e.R, '#08000d'); for (let j = 0; j < 5; j++) jet(art.black, e.x - 48 + j * 24, e.y + 36, 34, (90 + 20 * Math.sin(t * 17 + j)) * rise); ctx.beginPath(); ctx.arc(e.x, e.y, e.R, 0, TAU); stroke(3, '#8a1ac0'); }
+      else if (e.look === 'meteor') { oval(e.x, e.y, e.R, e.R * 0.8, '#c8340a'); oval(e.x, e.y, e.R * 0.55, e.R * 0.45, '#ffb040'); ctx.drawImage(art.rock, e.x - 24, e.y - 58); }
+      else { oval(e.x, e.y, e.R, e.R * 0.85, '#e0480a'); for (let j = 0; j < 3; j++) jet(art.jet, e.x + (j - 1) * 24, e.y + 16, 32, (70 - Math.abs(j - 1) * 20) * rise * (1 + 0.1 * Math.sin(t * 30 + j))); }
+    } else if (e.k === 'line') { lineEnds(e); stroke(e.R * 2, 'rgba(230,70,10,.75)'); stroke(e.R, '#ffb830'); stroke(5, '#fff0b0'); }
+    else if (e.k === 'ring') { if (after <= 0) ringPath(e, e.v * u); }
+    else if (e.k === 'out') { const c = outAt(e, Math.min(t, e.t1)); outsideFloor(c.x, c.y, c.R, 'rgba(215,60,10,.62)'); ctx.beginPath(); ctx.arc(c.x, c.y, c.R, 0, TAU); stroke(6, '#ff9a20'); stroke(2, '#fff0b0');
+      for (let j = 0; j < 12; j++) { const an = j * TAU / 12 + t * 0.3; jet(art.jet, c.x + Math.cos(an) * (c.R + 22), c.y + Math.sin(an) * (c.R + 22), 26, 46 + 10 * Math.sin(t * 16 + j)); } }
+    else if (e.k === 'spoke') { const ang = e.a0 + e.w * u; spokes(e, ang, 18, 'rgba(230,60,120,.6)'); spokes(e, ang, 7, '#ff9a40'); spokes(e, ang, 2, '#ffe8b0'); spr(art.fire, e.x, e.y, 76); }
+    else if (e.k === 'wall') { const y = e.axis === 'y', p = e.p0 + e.v * u;
+      for (let j = 0; j < 22; j++) { const q = y ? (j + 0.5) * W / 22 : TOP - 20 + (j + 0.5) * (BOT - TOP + 40) / 22; if (Math.abs(q - e.gap) < e.gh) continue; const fx = y ? q : p, fy = y ? p : q; spr(art.fire, fx, fy, 34); jet(art.jet, fx, fy + 12, 24, 40 + 10 * Math.sin(t * 18 + j)); } }
     ctx.globalAlpha = 1;
   }
+  ctx.globalAlpha = 1;
+}
+
+function drawCard() {                                     // the one thing worth saying out loud before the fight: you can move freely now
+  ctx.fillStyle = 'rgba(3,4,10,.6)'; ctx.fillRect(0, 0, W, H);
+  ctx.beginPath(); ctx.roundRect(40, 250, W - 80, 280, 14); ctx.fillStyle = 'rgba(16,10,18,.96)'; ctx.fill(); ctx.strokeStyle = '#ff7a2a'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.textAlign = 'center'; ctx.fillStyle = '#ff9a5a'; ctx.font = '700 24px system-ui, sans-serif'; ctx.fillText('You are free to move', W / 2, 296);
+  ctx.fillStyle = '#eee'; ctx.font = '15px system-ui, sans-serif';
+  ['Here you can fly anywhere in the lower half.', 'Mouse: the ship follows your pointer.', 'Keys: WASD or the arrow keys.', 'Up and down no longer change your speed.', 'Esc or P pauses.'].forEach((m, i) => ctx.fillText(m, W / 2, 338 + i * 28));
+  ctx.fillStyle = '#fff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.fillText('Click or press Space to begin', W / 2, 500);
 }
 
 function drawArena(s) {                                   // the whole fight: floor, dragon, attack, diamonds, ship
@@ -2223,10 +2265,11 @@ function drawArena(s) {                                   // the whole fight: fl
     ctx.globalAlpha = 1;
     if (s.hurt > 0) { ctx.strokeStyle = '#ff2a4a'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(s.px, s.py, s.r + 12, 0, TAU); ctx.stroke(); }
   }
+  if (L.card) drawCard();
   if (s.win) { ctx.fillStyle = `rgba(3,4,10,${Math.min(0.65, s.winT * 0.25)})`; ctx.fillRect(0, 0, W, H); }   // a slow, dark fade: no flash
 }
-// Progress bar along the top: one segment per checkpoint tier (proportional to its length), three biome ticks in each, and a last segment for the dragon.
-const TIER_LEN = SEG_LEN.map(l => l * 3), RUN_LEN = TIER_LEN.reduce((a, b) => a + b, 0);
+// Progress bar along the top: one segment per checkpoint tier (proportional to its length), four biome ticks in each, and a last segment for the dragon.
+const TIER_LEN = SEG_LEN.map(l => l * 4), RUN_LEN = TIER_LEN.reduce((a, b) => a + b, 0);
 function runPct(s) { return s.lair ? 100 : Math.floor(clamp(s.dist / RUN_LEN, 0, 1) * 99); }
 function biomePct(s) { const len = SEG_LEN[Math.min(s.tier, TIERS.length - 1)]; return Math.floor(clamp(1 - (s.segEnd - s.dist) / len, 0, 1) * 100); }
 function drawProgress(s) {
@@ -2239,7 +2282,7 @@ function drawProgress(s) {
     const w = usable * (1 - lairW) * TIER_LEN[i] / RUN_LEN, f = L ? 1 : clamp((s.dist - start) / TIER_LEN[i], 0, 1);
     ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(x, y, w, h);
     ctx.fillStyle = (!L && i === s.tier) ? accent : 'rgba(255,255,255,.75)'; ctx.fillRect(x, y, w * f, h);
-    ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(x + w / 3 - .5, y, 1, h); ctx.fillRect(x + 2 * w / 3 - .5, y, 1, h);
+    ctx.fillStyle = 'rgba(0,0,0,.45)'; for (let k = 1; k < 4; k++) ctx.fillRect(x + k * w / 4 - .5, y, 1, h);
     const ff = clamp((s.far - start) / TIER_LEN[i], 0, 1);          // furthest point reached this run, after a fall
     if (!L && ff > f + .01 && ff < 1) { ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fillRect(x + w * ff - .5, y - 1, 1.5, h + 2); }
     x += w + gap; start += TIER_LEN[i];
@@ -2258,7 +2301,7 @@ function drawProgressPanel(s, y, label, atLair) {
     const w = usable * (1 - lairW) * TIER_LEN[i] / RUN_LEN, f = L ? 1 : clamp((dist - start) / TIER_LEN[i], 0, 1), here = !L && f > 0 && f < 1 || (!L && i === s.tier);
     ctx.beginPath(); ctx.roundRect(x, y, w, h, 3); ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fill();
     ctx.save(); ctx.clip(); ctx.fillStyle = here ? accent : 'rgba(255,255,255,.55)'; ctx.fillRect(x, y, w * f, h); ctx.restore();
-    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(x + w / 3 - .5, y, 1, h); ctx.fillRect(x + 2 * w / 3 - .5, y, 1, h);
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; for (let k = 1; k < 4; k++) ctx.fillRect(x + k * w / 4 - .5, y, 1, h);
     const ff = clamp((far - start) / TIER_LEN[i], 0, 1);
     if (!L && ff > f + .01 && ff < 1) { ctx.fillStyle = '#fff'; ctx.fillRect(x + w * ff - 1, y - 3, 2, h + 6); }
     ctx.fillStyle = here ? '#fff' : 'rgba(255,255,255,.5)'; ctx.font = '600 11px system-ui, sans-serif'; ctx.fillText('T' + (i + 1), x + w / 2, y + h + 15);
@@ -2297,7 +2340,7 @@ const HZ = {};
 const newFx = () => ({ push: 0, speed: 1, reverse: false, grip: 1, slick: 0, blind: 0, dark: 0, tint: null });
 function addHaz(type, props) { const h = Object.assign({ type, x: W / 2, y: -120, age: 0, margin: 220 }, props); state.haz.push(h); return h; }
 function damagePlayer(units, ox, oy) {                   // units are half hearts. Respects recovery time. Infinity kills outright.
-  if (state.sandbox) return false;                       // the briefing previews never hurt anything
+  if (state.sandbox) { state.sbHit = true; return false; }                       // the briefing previews never hurt anything
   const s = state;
   if (units === Infinity || (s.inv <= 0 && !s.over)) s.cause = s.curHaz ? { hz: s.curHaz, biome: s.biome.id } : { text: 'a hazard', biome: s.biome.id };
   if (units === Infinity) { s.hp = 0; s.hurt = .4; s.bursts.push({ x: s.px, y: s.py, t: 0, big: true }); return true; }
@@ -5021,61 +5064,49 @@ function flareCrater(r) {
   g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 3; g.beginPath(); g.arc(m, m, r * .85, 0, TAU); g.stroke();
   return (flareCache[key] = c);
 }
+// The flare is read from the floor itself: it heats from moon grey to white as the flare comes, and only the craters stay dark and cool.
+function flareHeat(h, s) {                                // 0 = just seen, 1 = the strike; after it, the glow that fades away
+  if (h.st !== 'wait') return h.ft < .2 ? .62 + .08 * h.ft / .2 : .7 * Math.max(0, 1 - (h.ft - .2) / .9);
+  const rem = Math.max(0, (s.py - h.y) / Math.max(120, s.speed));
+  let a = .6 * clamp(1 - (s.py - h.y) / h.d0, 0, 1);
+  for (const at of [.9, .6, .3]) a += .09 * Math.max(0, 1 - Math.abs(rem - at) / .13);     // three soft pulses mark the moment
+  return Math.min(.7, a);
+}
 HZ.flare = {
-  label: 'Solar flare', tip: 'Count down, then be inside a shelter crater when the sun flashes.',
+  label: 'Solar flare', tip: 'The floor heats to white. Be inside a dark, cool crater when it peaks.',
   w: 1, max: 1, minDif: .2, gap: 1.2,
   spawn(s, dif) {
     const r = 62 - Math.min(6, dif * 1.3), xa = r + 12 + Math.random() * (W / 2 - r - 42), xb = W / 2 + 30 + Math.random() * (W / 2 - r - 42), sg = Math.random() < .5 ? 1 : -1;
-    addHaz('flare', { y: -130, r, cr: [{ x: xa, oy: 14 * sg }, { x: xb, oy: -14 * sg }], st: 'wait', ft: 0, margin: 900 });
+    addHaz('flare', { y: -130, r, cr: [{ x: xa, oy: 14 * sg }, { x: xb, oy: -14 * sg }], st: 'wait', ft: 0, margin: 900, hint: !s.flareSeen });
+    s.flareSeen = true;                                   // the words are only needed the first time
   },
   update(h, s, dt) {
+    if (h.d0 === undefined) h.d0 = Math.max(1, s.py - h.y);
     if (h.st === 'wait') {
       if (h.y >= s.py) {
         h.st = 'flash'; h.ft = 0;
         const inside = h.cr.some(c => Math.hypot(s.px - c.x, s.py - (h.y + c.oy)) < h.r - 4);
-        if (!inside) damagePlayer(2); else s.floats.push({ x: s.px, y: s.py - 28, t: 0, text: 'sheltered', color: '#dfe9ff' });
+        if (!inside) damagePlayer(2); else s.floats.push({ x: s.px, y: s.py - 28, t: 0, text: 'sheltered', color: '#8fc4ff' });
       }
     } else {
-      h.ft += dt; const a = h.ft < .08 ? h.ft / .08 : Math.max(0, 1 - (h.ft - .08) / .95);
-      s.fx.blind = Math.max(s.fx.blind, a * .8); s.fx.tint = [255, 246, 225];
+      h.ft += dt;
       if (h.ft > 1.15) h.dead = true;
     }
   },
   drawUnder(h, t, s) {
-    const rem = h.st === 'wait' ? Math.max(0, (s.py - h.y) / Math.max(120, s.speed)) : 0, spr = flareCrater(h.r), S = spr.width;
+    if (h.d0 === undefined) return;
+    const a = flareHeat(h, s), spr = flareCrater(h.r), S = spr.width, k = Math.min(1, a / .7);
+    ctx.fillStyle = `rgba(${150 + 80 * k | 0},${150 + 78 * k | 0},${160 + 62 * k | 0},${a})`;
+    ctx.beginPath(); ctx.rect(0, 76, W, H - 76); for (const c of h.cr) { ctx.moveTo(c.x + h.r, h.y + c.oy); ctx.arc(c.x, h.y + c.oy, h.r, 0, TAU); } ctx.fill('evenodd');
     for (const c of h.cr) {
       const cy = h.y + c.oy; ctx.drawImage(spr, c.x - S / 2, cy - S / 2);
-      const inside = Math.hypot(s.px - c.x, s.py - cy) < h.r - 4;
-      ctx.globalCompositeOperation = 'lighter';                                    // faint protective shimmer: the shelter field
-      const al = (inside ? .5 : .2) + .08 * Math.sin(t * 4 + c.x);
-      ctx.strokeStyle = `rgba(150,170,255,${al})`; ctx.lineWidth = 2; ctx.setLineDash([9, 7]); ctx.lineDashOffset = -t * 20; circ(c.x, cy, h.r - 4); ctx.stroke(); ctx.setLineDash([]);
-      if (inside) { const g = ctx.createRadialGradient(c.x, cy, 4, c.x, cy, h.r); g.addColorStop(0, 'rgba(140,170,255,.0)'); g.addColorStop(1, 'rgba(140,170,255,.32)'); ctx.fillStyle = g; circ(c.x, cy, h.r); ctx.fill(); }
-      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = `rgba(14,22,48,${.25 + .45 * k})`; circ(c.x, cy, h.r - 3); ctx.fill();     // cool shade: the one place the light does not reach
     }
   },
   drawOver(h, t, s) {
-    if (h.st === 'wait') {
-      const rem = Math.max(0, (s.py - h.y) / Math.max(120, s.speed)), ch = Math.max(0, Math.min(1, 1 - rem / 2.6));
-      if (ch > 0) {                                                                // the sun charging in the upper left
-        const g = ctx.createRadialGradient(30, 30, 10, 30, 30, 640 * (.5 + ch * .5)); g.addColorStop(0, `rgba(255,245,210,${.55 * ch})`); g.addColorStop(.35, `rgba(255,190,90,${.22 * ch})`); g.addColorStop(1, 'rgba(255,150,60,0)');
-        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      }
-      for (const c of h.cr) {
-        const cy = h.y + c.oy; if (cy < -90) continue;
-        if (rem < 3.4) {
-          const frac = Math.max(0, Math.min(1, rem / 3.2)), pulse = 1 + .05 * Math.sin(t * 12);
-          ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(c.x, cy, (h.r + 10) * pulse, -Math.PI / 2, -Math.PI / 2 + TAU * frac); ctx.stroke();
-          ctx.strokeStyle = rem < 1.2 ? '#ff7a2a' : '#ffc45a'; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.arc(c.x, cy, (h.r + 10) * pulse, -Math.PI / 2, -Math.PI / 2 + TAU * frac); ctx.stroke();
-          const n = Math.max(1, Math.ceil(rem)); ctx.font = '800 38px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(n, c.x, cy + 2); ctx.fillStyle = rem < 1.2 ? '#ff9a4a' : '#ffe08a'; ctx.fillText(n, c.x, cy + 2);
-        }
-      }
-      if (rem < 3.6) { ctx.globalAlpha = .6 + .4 * Math.sin(t * 12); ctx.font = '700 15px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText('SOLAR FLARE  •  get inside a crater', W / 2, 112); ctx.fillStyle = '#ffd27a'; ctx.fillText('SOLAR FLARE  •  get inside a crater', W / 2, 112); }
-    } else {
-      const a = h.ft < .08 ? h.ft / .08 : Math.max(0, 1 - (h.ft - .08) / .95);
-      ctx.fillStyle = `rgba(255,252,238,${.96 * a})`; ctx.fillRect(0, 0, W, H);
-      if (a > .05) for (const c of h.cr) { ctx.strokeStyle = `rgba(120,140,255,${.9 * a})`; ctx.lineWidth = 3; circ(c.x, h.y + c.oy, h.r - 4); ctx.stroke(); }
-    }
+    if (!h.hint || h.st !== 'wait') return;
+    const m = 'Solar flare: shelter in a dark crater';
+    ctx.font = '700 15px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(m, W / 2, 112); ctx.fillStyle = '#fff'; ctx.fillText(m, W / 2, 112);
   },
 };
 
@@ -5758,29 +5789,34 @@ function wrapText(text, x, y, maxW, lh) {
 
 // ===== live hazard previews for the briefing: a sandbox copy of the game runs just that hazard, over and over =====
 const hzPrev = {};
-function hzPreviewFor(biomeId, name, tier) {
-  const key = biomeId + ':' + name; let p = hzPrev[key]; if (p) return p;
-  const keep = state; reset(); const sb = state; state = keep;                 // a throwaway game state; the real one is untouched
-  p = hzPrev[key] = { sb, biomeId, name, tier, age: 0, seen: -1e9, bad: false, skip: 0, cv: document.createElement('canvas') };
-  p.cv.width = W; p.cv.height = H; p.cx = p.cv.getContext('2d');
-  return p;
-}
-function hzRestart(p) {
-  const B = BIOMES[p.biomeId], s = p.sb, keep = state;
-  Object.assign(s, { biome: B, sky: { top: B.sky[0].slice(), bot: B.sky[1].slice() }, prev: null, fade: 1, order: [p.biomeId], bi: 0, tier: Math.min(p.tier, TIERS.length - 1),
-    haz: [], obstacles: [], coins: [], bursts: [], floats: [], trail: [], fx: newFx(), px: W / 2, vx: 0, inv: 0, over: false, sandbox: true, lair: null, hzNext: 1e9, nextSpawn: 1e9 });
+// The picture first works out a safe way through (the same dice are thrown for the rehearsal and the showing), so the ship you watch does the right thing.
+const PV_DT = 1 / 60, PV_W = 352, PV_H = 296, PV_Y = 476;                  // the slice of the game the camera shows
+function hzDice(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t ^= t + Math.imul(t ^ t >>> 7, 61 | t); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const PV_PLANS = (() => {                                                   // ways of flying to try, gentlest first
+  const xs = [240, 190, 290, 140, 340, 90, 390, 45, 435], out = [];
+  for (const x of xs) out.push({ x1: x, x2: x, at: 9, boost: 1 });
+  for (const at of [1.2, 1.8, .7, 2.6, 1.5, 2.1, 3, .4, 3.5]) for (const x1 of xs) for (const x2 of xs) if (x1 !== x2) out.push({ x1, x2, at, boost: 1 });
+  for (const at of [1.6, 1.8, 2, 2.2]) for (const gap of [2.3, 1.6]) for (const x1 of xs) for (const x2 of xs) if (x1 !== x2) out.push({ x1, x2, at, at2: at + gap, boost: 1 });   // there and back, for things that strike twice
+  for (const boost of [.75, 1.3]) for (const x of xs) out.push({ x1: x, x2: x, at: 9, boost });
+  return out;
+})();
+function hzBegin(p) {                                                       // a fresh sandbox with this showing's dice
+  const B = BIOMES[p.biomeId], s = p.sb;
+  Object.assign(s, { biome: B, sky: { top: B.sky[0].slice(), bot: B.sky[1].slice() }, prev: null, fade: 1, order: [p.biomeId], bi: 0, tier: Math.min(p.tier, TIERS.length - 1), t: 0, dist: 1000, flareSeen: false,
+    haz: [], obstacles: [], coins: [], bursts: [], floats: [], trail: [], fx: newFx(), px: W / 2, py: H - 90, vx: 0, inv: 0, over: false, sandbox: true, sbHit: false, lair: null, hzNext: 1e9, nextSpawn: 1e9 });
   s.segEnd = s.dist + SEG_LEN[s.tier] * .5; s.banner = { text: '', sub: '', t: 99 }; p.age = 0;
-  state = s; try { HZ[p.name].spawn(s, p.tier + .6); const mv = s.haz.filter(h => !h.fixed); if (mv.length) { const shift = 330 - Math.min(...mv.map(h => h.y)); if (shift > 0) for (const h of mv) h.y += shift; } } catch (e) { p.bad = true; } finally { state = keep; }   // start the hazard just above the picture
+  p.dice = hzDice(p.seed);
+  const keep = state, real = Math.random; state = s; Math.random = p.dice;
+  try { if (p.name === 'quake') for (const lift of [330, 120]) { spawnRow(); for (const o of s.obstacles) o.y += lift; }   // something for the quake to shift
+    HZ[p.name].spawn(s, p.tier + .6); const mv = s.haz.filter(h => !h.fixed); if (mv.length) { const shift = 330 - Math.min(...mv.map(h => h.y)); if (shift > 0) for (const h of mv) h.y += shift; } } catch (e) { p.bad = true; } finally { state = keep; Math.random = real; }   // start the hazard just above the picture
 }
-function hzTick(p, dt, now) {
-  if (p.bad) return;
-  if (now - p.seen > 400) hzRestart(p);                                          // the picture restarts each time you look at it afresh
-  p.seen = now;
-  const s = p.sb, keep = state, keepCtx = ctx;
-  state = s;
+function hzStep(p) {                                                        // one tick of the sandbox; false once the showing is over
+  const s = p.sb, plan = p.plan, keep = state, real = Math.random;
+  state = s; Math.random = p.dice;
   try {
-    s.t += dt; const fx = s.fx; s.fx = newFx(); s.speed = 240 * fx.speed; const dy = s.speed * dt; s.dist += dy;
-    const target = W / 2 + 100 * Math.sin(p.age * .9); s.px = clamp(s.px + clamp((target - s.px) * dt * 3, -200 * dt, 200 * dt) + fx.push * dt, s.r, W - s.r);
+    const dt = PV_DT; s.t += dt; const fx = s.fx; s.fx = newFx(); s.speed = 240 * fx.speed * plan.boost; const dy = s.speed * dt; s.dist += dy;
+    const target = p.age < .25 ? W / 2 : p.age < plan.at || (plan.at2 && p.age >= plan.at2) ? plan.x1 : plan.x2, x = fx.reverse ? W - target : target;
+    s.px = clamp(s.px + clamp((x - s.px) * dt * 7, -300 * dt, 300 * dt) + fx.push * dt, s.r, W - s.r);
     s.trail.push({ x: s.px, y: s.py, t: 0 }); for (const q of s.trail) { q.y += dy; q.t += dt; } s.trail = s.trail.filter(q => q.t < .45);
     for (const o of s.obstacles) o.y += dy; s.obstacles = s.obstacles.filter(o => o.y < H + 10);
     for (const c of s.coins) c.y += dy; s.coins = s.coins.filter(c => c.y < H + 40 && !c.got);
@@ -5792,50 +5828,69 @@ function hzTick(p, dt, now) {
     s.haz = s.haz.filter(h => !h.dead);
     for (const b of s.bursts) b.t += dt; s.bursts = s.bursts.filter(b => b.t < .5); s.floats = [];
     s.hp = s.maxHp; s.inv = 0; s.hurt = 0; s.over = false;
+    for (const o of s.obstacles) if (hitsObstacle(o, s.px, s.py, s.r * .8)) s.sbHit = true;
     p.age += dt;
-    if ((s.haz.length === 0 && p.age > .8) || p.age > 9) { state = keep; hzRestart(p); state = s; }
-    if (++p.skip % 2 === 0) { ctx = p.cx; draw(); }                              // repaint every other frame; the picture is shown every frame
-  } catch (e) { p.bad = true; } finally { state = keep; ctx = keepCtx; }
+    return !((s.haz.length === 0 && p.age > .8) || p.age > 7);
+  } finally { state = keep; Math.random = real; }
 }
-function drawBriefing(cp, p) {
-  const B = BIOMES[cp.order[p - 1]], n = cp.order.length;
-  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '600 14px system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillText('Briefing ' + p + ' of ' + n + '   ·   Tier ' + (cp.tier + 1) + ' ' + drawStars(cp.tier + 1), W / 2, 160);
-  ctx.save(); ctx.beginPath(); ctx.roundRect(40, 180, 92, 92, 10); ctx.clip();
-  ctx.drawImage(floorTex(B.id), 100, 100, 92, 92, 40, 180, 92, 92);
-  const sw = (previewSprites[B.id] = previewSprites[B.id] || makeSprite(B.id, 44, 44, hashStr(B.id) % 100000 + 3));
-  ctx.drawImage(sw, 64 - PAD, 204 - PAD); ctx.restore();
-  ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(40, 180, 92, 92, 10); ctx.stroke();
-  ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '600 28px system-ui, sans-serif'; ctx.fillText(B.name, 150, 212);
-  ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '15px system-ui, sans-serif'; ctx.fillText('Teaches: ' + B.skill, 150, 238);
-  const extra = [B.speed > 1 ? 'faster' : B.speed < 1 ? 'slower' : '', B.steer < 1 ? 'less grip' : '', B.heal > 1 ? 'more hearts' : '', B.chain > 0.8 ? 'long chains' : '', B.mix.pair ? 'tight gaps' : '', B.sweep ? 'sliding blocks' : '', B.dark ? 'dark: only a flashlight' : ''].filter(Boolean);
-  ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = '13px system-ui, sans-serif'; ctx.fillText(extra.length ? extra.join('  ·  ') : 'a bit of everything', 150, 262);
-  ctx.fillStyle = '#ffb27a'; ctx.font = '600 13px system-ui, sans-serif'; ctx.fillText('HAZARDS IN THIS BIOME  (live preview)', 40, 296);
-  const now = performance.now(), pdt = Math.min(.05, (now - (drawBriefing.last || now)) / 1000); drawBriefing.last = now;
-  let y = 308;
-  for (const name of (B.haz || [])) {
-    const h = HZ[name]; if (!h) continue;
-    const ch = 124, bx = 48, by = y + 6, bs = 112, tx = bx + bs + 14, tw = W - 40 - 12 - tx;
-    ctx.beginPath(); ctx.roundRect(40, y, W - 80, ch, 10); ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,178,122,.35)'; ctx.lineWidth = 1; ctx.stroke();
-    // a looping picture of the hazard itself: a sandbox copy of the game running just this hazard, cropped around the ship
-    const pv = hzPreviewFor(B.id, name, cp.tier); hzTick(pv, pdt, now);
-    ctx.save(); ctx.beginPath(); ctx.roundRect(bx, by, bs, bs, 8); ctx.clip();
-    if (!pv.bad) ctx.drawImage(pv.cv, 105, 430, 270, 270, bx, by, bs, bs); else { ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(bx, by, bs, bs); }
-    ctx.restore(); ctx.strokeStyle = 'rgba(255,178,122,.6)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.roundRect(bx, by, bs, bs, 8); ctx.stroke();
-    const got = state.cause && state.cause.hz === name;
-    ctx.textAlign = 'left'; ctx.fillStyle = '#ffd2a8'; ctx.font = '600 16px system-ui, sans-serif'; ctx.fillText(h.label || name, tx, y + 24);
-    if (got) { ctx.fillStyle = '#ff6b6b'; ctx.font = '600 11px system-ui, sans-serif'; ctx.fillText('got you last time', tx, y + 39); }
-    ctx.font = '13px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.78)';
-    let line = '', ly = y + (got ? 58 : 46);
-    for (const w of (h.tip || '').split(' ')) { const tt = line ? line + ' ' + w : w; if (ctx.measureText(tt).width > tw && line) { ctx.fillText(line, tx, ly); ly += 17; line = w; } else line = tt; }
-    ctx.fillText(line, tx, ly);
-    y += ch + 8;
+function hzPreviewFor(biomeId, name, tier) {
+  const key = biomeId + ':' + name; let p = hzPrev[key]; if (p) return p;
+  const keep = state; reset(); const sb = state; state = keep;                 // a throwaway game state; the real one is untouched
+  p = hzPrev[key] = { sb, biomeId, name, tier, age: 0, seen: -1e9, bad: false, seed: 1, plan: PV_PLANS[0], try: 0, ready: false, acc: 0, cam: W / 2, cv: document.createElement('canvas') };
+  p.cv.width = W; p.cv.height = H; p.cx = p.cv.getContext('2d');
+  return p;
+}
+function hzRehearse(p, budget) {                                            // tries plans for a few milliseconds a frame until one gets through untouched
+  const end = performance.now() + budget;
+  while (!p.ready && performance.now() < end) {
+    p.plan = PV_PLANS[p.try]; hzBegin(p); while (!p.bad && !p.sb.sbHit && hzStep(p)) {}
+    if (!p.sb.sbHit) {                                        // if flying straight on already works there is nothing to show: throw other dice
+      if (p.try === 0 && p.seed < 8 && !p.dull) p.seed++; else if (p.try === 0 && !p.dull) { p.dull = true; p.seed = 1; } else p.ready = true;
+    }
+    else if (++p.try >= PV_PLANS.length) { p.try = 0; if (++p.seed > 4) { p.ready = true; p.plan = PV_PLANS[0]; } }
+    if (p.ready) hzBegin(p);
   }
-  ctx.textAlign = 'center';
-  for (let i = 0; i <= n; i++) { ctx.fillStyle = i === p ? '#fff' : 'rgba(255,255,255,.3)'; ctx.beginPath(); ctx.arc(W / 2 + (i - n / 2) * 18, H - 86, 4, 0, TAU); ctx.fill(); }
+}
+function hzTick(p, dt, now) {
+  if (p.bad) return;
+  if (now - p.seen > 400 && p.ready) hzBegin(p);                             // the picture restarts each time you look at it afresh
+  p.seen = now;
+  const keepCtx = ctx;
+  try {
+    if (!p.ready) { hzRehearse(p, 12); return; }
+    p.acc = Math.min(.1, p.acc + dt);
+    while (p.acc >= PV_DT) { p.acc -= PV_DT; if (!hzStep(p)) { hzBegin(p); p.acc = 0; } }
+    const keep = state; state = p.sb; ctx = p.cx; try { draw(); } finally { state = keep; }
+  } catch (e) { p.bad = true; } finally { ctx = keepCtx; }
+}
+const briefPages = cp => cp.order.flatMap(id => (BIOMES[id].haz || []).filter(n => HZ[n]).map(name => ({ id, name })));   // one hazard to a page, big enough to see
+function drawBriefing(cp, p) {
+  const pages = briefPages(cp), n = pages.length, { id, name } = pages[Math.min(p, n) - 1], B = BIOMES[id], h = HZ[name];
+  ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = '600 14px system-ui, sans-serif'; ctx.fillText('Briefing ' + p + ' of ' + n + '   ·   Tier ' + (cp.tier + 1) + ' ' + drawStars(cp.tier + 1), W / 2, 158);
+  ctx.fillStyle = '#fff'; ctx.font = '600 24px system-ui, sans-serif'; ctx.fillText(B.name, W / 2, 188);
+  ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '14px system-ui, sans-serif'; ctx.fillText('Teaches: ' + B.skill, W / 2, 210);
+  const extra = [B.speed > 1 ? 'faster' : B.speed < 1 ? 'slower' : '', B.steer < 1 ? 'less grip' : '', B.heal > 1 ? 'more hearts' : '', B.chain > 0.8 ? 'long chains' : '', B.mix.pair ? 'tight gaps' : '', B.sweep ? 'sliding blocks' : '', B.dark ? 'dark: only a flashlight' : ''].filter(Boolean);
+  ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = '13px system-ui, sans-serif'; ctx.fillText(extra.length ? extra.join('  ·  ') : 'a bit of everything', W / 2, 229);
+  const got = state.cause && state.cause.hz === name;
+  ctx.fillStyle = '#ffd2a8'; ctx.font = '700 19px system-ui, sans-serif'; ctx.fillText(h.label || name, W / 2, 255);
+  const now = performance.now(), pdt = Math.min(.05, (now - (drawBriefing.last || now)) / 1000); drawBriefing.last = now;
+  const bx = 20, by = 264, bw = 440, bh = 370, pv = hzPreviewFor(id, name, cp.tier); hzTick(pv, pdt, now);
+  ctx.save(); ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 12); ctx.clip();
+  if (pv.ready && !pv.bad) {
+    const s = pv.sb, near = s.haz.filter(q => q.x !== undefined && !q.fixed && q.x > 0 && q.x < W);   // the camera keeps the ship in view and leans toward the trouble
+    let want = s.px; if (near.length) want = (s.px + near.reduce((a, q) => a + q.x, 0) / near.length) / 2;
+    pv.cam += (clamp(clamp(want, s.px - PV_W / 2 + 40, s.px + PV_W / 2 - 40), PV_W / 2, W - PV_W / 2) - pv.cam) * Math.min(1, pdt * 4);
+    ctx.drawImage(pv.cv, pv.cam - PV_W / 2, PV_Y, PV_W, PV_H, bx, by, bw, bh);
+  } else { ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(bx, by, bw, bh); }
+  ctx.restore(); ctx.strokeStyle = got ? '#ff6b6b' : 'rgba(255,178,122,.6)'; ctx.lineWidth = got ? 3 : 1.5; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 12); ctx.stroke();
+  if (got) { ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(W / 2 - 75, by + 8, 150, 22); ctx.fillStyle = '#ff8a8a'; ctx.font = '700 13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('got you last time', W / 2, by + 23); }
+  ctx.textAlign = 'center'; ctx.font = '15px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.88)';
+  wrapText(h.tip || '', W / 2, 660, W - 48, 20);
+  const nx = pages[p]; if (nx && pv.ready) hzRehearse(hzPreviewFor(nx.id, nx.name, cp.tier), 8);          // get the next page's picture ready meanwhile
+  for (let i = 0; i <= n; i++) { ctx.fillStyle = i === p ? '#fff' : 'rgba(255,255,255,.3)'; ctx.beginPath(); ctx.arc(W / 2 + (i - n / 2) * 16, H - 66, 4, 0, TAU); ctx.fill(); }
   ctx.fillStyle = '#fff'; ctx.font = '600 18px system-ui, sans-serif';
-  ctx.fillText('Click or press Space to ' + (p >= n ? (cp.tier === 0 ? 'start' : 'continue') : 'see the next biome'), W / 2, H - 50);
-  ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.font = '13px system-ui, sans-serif'; ctx.fillText('← back', W / 2, H - 24);
+  ctx.fillText('Click or press Space to ' + (p >= n ? (cp.tier === 0 ? 'start' : 'continue') : 'see the next hazard'), W / 2, H - 36);
+  ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.font = '13px system-ui, sans-serif'; ctx.fillText('← back', W / 2, H - 14);
 }
 // ================= pause, and the dev biome skip =================
 function pauseGame() { if (mode !== 'play' || state.over) return; paused = true; resumeT = 0; mouseFwd = mouseBack = false; for (const k in keys) keys[k] = false; }
@@ -5875,8 +5930,8 @@ function skipToBiome(id) {                                // dev only: jump stra
   const ti = TIERS.findIndex(t => t.pool.includes(id)), rest = TIERS[ti].pool.filter(x => x !== id);
   for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
   const order = [id, ...rest.slice(0, TIERS[ti].pick - 1)];
-  s.lair = null; s.tier = ti; s.order = order; s.bi = 0;
-  s.dist = 3 * SEG_LEN.slice(0, ti).reduce((a, b) => a + b, 0); s.segEnd = s.dist + SEG_LEN[ti];
+  s.lair = null; s.py = H - 90; s.vy = 0; s.tier = ti; s.order = order; s.bi = 0;
+  s.dist = 4 * SEG_LEN.slice(0, ti).reduce((a, b) => a + b, 0); s.segEnd = s.dist + SEG_LEN[ti];
   s.cp = { tier: ti, dist: s.dist, distScore: s.distScore, coinScore: s.coinScore, normScore: s.normScore, entryHp: s.maxHp, restartHp: restartFor(s.maxHp), order: order.slice() };
   s.nextOrder = ti + 1 < TIERS.length ? pickOrder(ti + 1) : null;
   clearField(); warmFloors(order); setBiome(BIOMES[id]); snap();
@@ -5923,7 +5978,7 @@ function drawDebrief() {
   if (dCp !== cp) { dCp = cp; dPage = 0; }
   ctx.fillStyle = 'rgba(3,4,10,.82)'; ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-  ctx.fillStyle = 'rgba(3,4,10,.97)'; ctx.fillRect(0, 0, W, 68);                  // hides the in-play HUD that shows through the dim
+  ctx.fillStyle = 'rgba(3,4,10,.97)'; ctx.fillRect(0, 0, W, 112);                 // hides the in-play HUD that shows through the dim
   { const at = cp.tier >= TIERS.length; drawProgressPanel(s, 34, at ? 'Run 100%  ·  The Volcano awaits' : 'Run ' + runPct(s) + '%  ·  ' + (cp.tier === 0 ? 'start' : 'checkpoint ' + cp.tier + ' of ' + (TIERS.length - 1)), at); }
   ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
   ctx.font = '600 32px system-ui, sans-serif'; ctx.fillText(cp.tier === 0 ? 'The Starting Line' : 'Checkpoint ' + cp.tier, W / 2, 90);
@@ -5939,19 +5994,19 @@ function drawDebrief() {
     ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.65)';
     ctx.fillText(TIER_HAZARDS[cp.tier], W / 2, 194);
     cp.order.forEach((id, i) => {
-      const B = BIOMES[id], y = 230 + i * 120;
-      ctx.beginPath(); ctx.roundRect(40, y, W - 80, 104, 12); ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill();
+      const B = BIOMES[id], y = 208 + i * 105;                   // four cards, clear of the buttons below
+      ctx.beginPath(); ctx.roundRect(40, y, W - 80, 98, 12); ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill();
       // sky swatch so each biome has a face
-      ctx.save(); ctx.beginPath(); ctx.roundRect(52, y + 12, 80, 80, 8); ctx.clip();
-      ctx.drawImage(floorTex(B.id), 100, 100, 80, 80, 52, y + 12, 80, 80);
+      ctx.save(); ctx.beginPath(); ctx.roundRect(52, y + 9, 80, 80, 8); ctx.clip();
+      ctx.drawImage(floorTex(B.id), 100, 100, 80, 80, 52, y + 9, 80, 80);
       const sw = (previewSprites[B.id] = previewSprites[B.id] || makeSprite(B.id, 44, 44, hashStr(B.id) % 100000 + 3));
-      ctx.drawImage(sw, 70 - PAD, y + 30 - PAD); ctx.restore();      // a sample of that place's floor and blocks
-      ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(52, y + 12, 80, 80, 8); ctx.stroke();
-      ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '600 20px system-ui, sans-serif'; ctx.fillText((i + 1) + '.  ' + B.name, 150, y + 34);
-      ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.font = '14px system-ui, sans-serif'; ctx.fillText('Teaches: ' + B.skill, 150, y + 58);
+      ctx.drawImage(sw, 70 - PAD, y + 27 - PAD); ctx.restore();      // a sample of that place's floor and blocks
+      ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(52, y + 9, 80, 80, 8); ctx.stroke();
+      ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '600 20px system-ui, sans-serif'; ctx.fillText((i + 1) + '.  ' + B.name, 150, y + 28);
+      ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.font = '14px system-ui, sans-serif'; ctx.fillText('Teaches: ' + B.skill, 150, y + 50);
       const extra = [B.speed > 1 ? 'faster' : B.speed < 1 ? 'slower' : '', B.steer < 1 ? 'less grip' : '', B.heal > 1 ? 'more hearts' : '', B.chain > 0.8 ? 'long chains' : '', B.mix.pair ? 'tight gaps' : '', B.mix.alt ? 'slalom' : '', B.mix.cluster ? 'clusters' : ''].filter(Boolean);
-      ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = '12px system-ui, sans-serif'; ctx.fillText(extra.length ? extra.join(' · ') : 'a bit of everything', 150, y + 77);
-      ctx.fillStyle = '#ffb27a'; ctx.fillText('Hazards: ' + (B.haz || []).map(n => HZ[n] && HZ[n].label || n).join(' · '), 150, y + 95);
+      ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = '12px system-ui, sans-serif'; ctx.fillText(extra.length ? extra.join(' · ') : 'a bit of everything', 150, y + 69);
+      ctx.fillStyle = '#ffb27a'; ctx.fillText('Hazards: ' + (B.haz || []).map(n => HZ[n] && HZ[n].label || n).join(' · '), 150, y + 88);
       ctx.textAlign = 'center';
     });
   } else {
