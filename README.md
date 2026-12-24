@@ -11,9 +11,11 @@ Forward is a top-down runner. Your ship never stops moving up the screen: dodge 
 ## Ways to play
 
 - **Normal Run:** random every time. Five tiers, then the dragon.
-- **Daily Challenge:** one hand-picked level a day, the same for everyone. It changes at midnight UTC. Clear it to build a streak and earn shards. Pick any build.
-- **Archive:** every past daily, playable any time. Only today's daily counts toward your streak.
-- Weekly challenges, a weekly gauntlet biome and skins are on the way.
+- **Daily Challenge:** one short objective a day, about a minute, the same for everyone: score big in a biome, cross it untouched, survive one hazard coming again and again, collect clean chains, catch the silver pluses, race the clock. Medals (bronze, silver, gold) for how well you do, and some days add a rule like lights out. It changes at midnight UTC.
+- **Weekly Trial:** three acts a week, each with its own goal, all under one rule (lights out, fast forward, slippery, mirror). Clear all three to keep your weekly streak.
+- **Weekly Gauntlet:** one huge themed descent, about two tiers long, climbing from easy to brutal. A fall sends you back to the start of the zone.
+- **Archive:** every past daily, weekly and gauntlet, playable any time. Only the current one counts toward a streak.
+- Clearing challenges earns shards. Skins are on the way.
 
 Your clears, streak and shards are saved in your browser.
 

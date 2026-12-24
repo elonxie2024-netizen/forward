@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Forward level curator</title></head>
 <body style="background:#111;color:#ddd;font:12px monospace">
-<!-- Developer tool, not part of the game. Open with #FROM-TO (day numbers). It generates 5 candidate levels per day, plays each with a stand-in player,
-     keeps the most typical one (closest to the median damage) and prints the chosen levels as JSON for levels/daily.js. -->
+<!-- Developer tool, not part of the game. Open with #KIND/FROM-TO[/K] (KIND: daily, weekly or gauntlet; FROM-TO are slot numbers; K candidates, default 5).
+     For every slot it invents a challenge (objective, biome, rules), records K candidate levels, plays each with a stand-in player, keeps the most typical one
+     (closest to the median damage) and prints specs as JSON. A build step (tools/merge.pl) turns them into levels/daily.js, weekly.js or gauntlet.js. -->
 <canvas id="c" width="480" height="800" style="display:none"></canvas>
 <pre id="out">working...</pre>
 <script src="../js/01-core.js"></script>
@@ -14,29 +15,54 @@
 <script src="../js/07-hazards-b.js"></script>
 <script src="../js/08-hazards-c.js"></script>
 <script src="../js/09-hazards-d.js"></script>
-<script src="../js/10-modes.js"></script>
+<script src="../js/12-mineshaft.js" onerror="window.NOMINE=true"></script>
+<script src="../js/13-mineshaft-art.js" onerror="window.NOMINE2=true"></script>
+<script src="../js/10-challenge.js"></script>
 <script>
-const TIER_BY_DAY = [3, 0, 1, 1, 2, 2, 4];       // day 0 is a Sunday: Mon easiest, Sat hardest
-function curate(i, K) {
-  const tier = TIER_BY_DAY[i % 7], rng = mulberry(5000 + i * 31), pool = TIERS[tier].pool.slice();
-  for (let a = pool.length - 1; a > 0; a--) { const j = Math.floor(rng() * (a + 1)); [pool[a], pool[j]] = [pool[j], pool[a]]; }
-  const order = pool.slice(0, 3), cands = [];
-  if (tier < TIERS.length - 1) { const up = TIERS[tier + 1].pool, f = up[Math.floor(rng() * up.length)]; order.push(f); } else order.push(pool[3]);       // the finale comes from the next tier up
+const shuffle = (a, rng) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const TYPES = ['score', 'hazard', 'chains', 'time', 'silver', 'gems', 'hits'];
+const DIF_BY_DOW = [3.0, .3, .9, 1.5, 2.1, 2.7, 3.6];              // day 0 is a Sunday: Monday easiest, Saturday hardest
+const BLURB = { score: 'Every point counts: collect diamonds and keep moving.', hits: 'Make it through without being touched.', chains: 'Collect every diamond of a chain with none missed.', gems: 'Grab as many diamonds as you can.', silver: 'The big silver pluses run from you. Corner them.', time: 'Hold forward when it is safe: faster finishes sooner.' };
+const pick = (a, rng) => a[Math.floor(rng() * a.length)];
+const hzLabel = (b, n) => (HZ[n] && HZ[n].label) || n;
+function design(kind, slot, act) {                                  // decides WHAT the challenge is: objective, place, rules, shape of the course
+  const rng = mulberry(4000 + slot * 97 + (act | 0) * 13 + (kind === 'weekly' ? 500 : 0));
+  if (kind === 'gauntlet') return { kind, type: 'score', title: 'The Mineshaft', blurb: 'Descend through four zones, easy to brutal. A fall sends you back to the start of the zone.', order: ['mine1', 'mine2', 'mine3', 'mine4'], dist0: 0, len: 72000, dif: [.6, 5.6], cps: true, healMul: 1.3 };
+  let difBase, type, mods = [];
+  if (kind === 'daily') { difBase = DIF_BY_DOW[slot % 7]; type = shuffle(TYPES, mulberry(800 + Math.floor(slot / 7)))[slot % 7]; if (rng() < .35 && ['score', 'chains', 'gems'].includes(type)) mods = [pick(['dark', 'swift', 'slick'], rng)]; }
+  else { difBase = [1.2, 1.9, 2.6, 3.3][slot % 4] + .55 * act; type = ['score', 'hazard', rng() < .5 ? 'chains' : 'time'][act]; mods = [['dark', 'swift', 'slick', 'mirror'][slot % 4]]; }
+  const t = tierOfDif(difBase), pool = TIERS[t].pool, biome = pick(pool, rng), B = BIOMES[biome], nm = B.name.replace(/^The /, "");
+  const o = { kind, type, order: [biome], dist0: dist0Of(t), len: kind === 'daily' ? (type === 'time' ? 14000 : type === 'silver' ? 19000 : 16000) : 34000, dif: [difBase, difBase + (kind === 'daily' ? 1.0 : 1.2)], mods, healMul: 1 };
+  if (type === 'hazard') { const hz = (B.haz || []).filter(n => HZ[n]); const h = pick(hz, rng); o.hazOnly = [h]; o.hazMul = 2.4; o.blockMul = 1.8; o.type = 'hits'; o.title = hzLabel(biome, h) + ' season in the ' + nm; o.blurb = 'Only ' + hzLabel(biome, h).toLowerCase() + ' hazards, again and again. Dodge them all.'; }
+  if (type === "silver") o.healMul = 3; if (type === 'time') o.blockMul = 1.4; if (mods.includes('noheal')) o.healMul = 0;
+  const T = { score: 'Score big in the ', hits: 'Cross the ' + nm + ' untouched', chains: 'Chain reaction in the ', gems: 'Diamond rush in the ', silver: 'Catch the silver in the ', time: 'Race through the ' };
+  if (!o.title) o.title = type === 'hits' ? T.hits : T[type] + nm;
+  if (kind === 'weekly') o.title = 'Act ' + (act + 1) + ': ' + o.title;
+  o.blurb = o.blurb || BLURB[type]; o.goalType = o.type === 'hits' ? 'hits' : type; return o;
+}
+function curate(kind, slot, act, K) {
+  const d = design(kind, slot, act), id = kind[0] + slot + (kind === 'weekly' ? 'a' + act : ''), cands = [];
   for (let k = 0; k < K; k++) {
-    const seed = 90001 + i * 977 + k * 7919, r = recordLevel({ id: 'd' + i, tier, order, seed });
+    const r = recordLevel({ id, order: d.order, seed: 90001 + slot * 977 + (act | 0) * 61 + k * 7919 + (kind === 'weekly' ? 3 : kind === 'gauntlet' ? 5 : 0), dist0: d.dist0, len: d.len, dif: d.dif, mods: d.mods, healMul: d.healMul, hazOnly: d.hazOnly, hazMul: d.hazMul, blockMul: d.blockMul, cps: d.cps });
     if (r.err) { cands.push({ k, err: r.err }); continue; }
-    const bot = botPlay(r.level, BUILDS[0]); cands.push({ k, level: r.level, dmg: bot.dmg, secs: bot.seconds, n: r.level.ev.length });
+    const bot = botPlay(r.level, BUILDS[0]); cands.push({ k, r, bot });
   }
-  const ok = cands.filter(c => c.level); if (!ok.length) return { err: cands.map(c => c.err).join(' | '), day: i };
-  const sorted = ok.map(c => c.dmg).sort((a, b) => a - b), med = sorted[Math.floor(sorted.length / 2)];
-  ok.sort((a, b) => Math.abs(a.dmg - med) - Math.abs(b.dmg - med) || a.dmg - b.dmg);
-  const pick = ok[0]; pick.level.meta = { pick: pick.k, of: K, dmg: cands.map(c => c.dmg === undefined ? -1 : c.dmg), secs: pick.secs, dropped: Array.from(PLAIN_DROPS) };
-  return pick.level;
+  const ok = cands.filter(c => c.r); if (!ok.length) return { err: cands.map(c => c.err).join(' | '), slot };
+  const sorted = ok.map(c => c.bot.dmg).sort((a, b) => a - b), med = sorted[Math.floor(sorted.length / 2)];
+  ok.sort((a, b) => Math.abs(a.bot.dmg - med) - Math.abs(b.bot.dmg - med) || a.bot.dmg - b.bot.dmg);
+  const p = ok[0], st = Object.assign({}, p.r.stats, { botScore: p.bot.score, botGems: p.bot.gems, botChains: p.bot.chains, botSecs: p.bot.secs });
+  p.r.level.meta = { pick: p.k, of: K, dmg: cands.map(c => c.bot ? c.bot.dmg : -1), dropped: Array.from(PLAIN_DROPS) };
+  return { kind, title: d.title, blurb: d.blurb, goal: { type: d.goalType || d.type }, stats: st, level: p.r.level };
 }
 (function () {
-  const m = location.hash.slice(1).split('-').map(Number), a = m[0] || 0, b = m.length > 1 ? m[1] : a, K = m[2] || 5, out = [];
-  try { for (let i = a; i <= b; i++) out.push(curate(i, K)); document.getElementById('out').textContent = JSON.stringify(out); }
-  catch (e) { document.getElementById('out').textContent = 'ERR ' + e.message + ' ' + e.stack; }
+  const m = location.hash.slice(1).split('/'), kind = m[0], rng = (m[1] || '0').split('-').map(Number), K = +(m[2] || 5), out = [];
+  try {
+    for (let i = rng[0]; i <= (rng.length > 1 ? rng[1] : rng[0]); i++) {
+      if (kind === 'weekly') { const acts = [0, 1, 2].map(a => curate('weekly', i, a, K)); const bad = acts.find(a => a.err); out.push(bad || { kind: 'weekly', title: 'The rule: ' + MODS[acts[0].level.mods[0]].name, acts }); }
+      else out.push(curate(kind, i, 0, K));
+    }
+    document.getElementById('out').textContent = JSON.stringify(out);
+  } catch (e) { document.getElementById('out').textContent = 'ERR ' + e.message + ' ' + e.stack; }
 })();
 </script>
 </body></html>

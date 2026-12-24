@@ -38,6 +38,7 @@ function update(rdt) {
   }
   if (s.over) return;
   if (s.lair && s.lair.card) { s.lair.cardT += rdt; s.lair.clock += rdt; return; }
+  if (s.chal && s.chal.card) { s.chal.cardT += rdt; s.clock = 0; return; }
 
   const fx = s.fx; s.fx = newFx();                       // hazards wrote this last frame; they write the next one during this frame
   const fwd = !s.lair && (keys.ArrowUp || keys.w || mouseFwd), back = !s.lair && (keys.ArrowDown || keys.s || mouseBack);   // in the lair up and down fly the ship instead
@@ -85,7 +86,7 @@ function update(rdt) {
   if (!replaying(s) && s.nextSpawn <= 0) {
     spawnRow();
     if (s.clusterLeft > 0) { s.clusterLeft--; s.nextSpawn = 130; }
-    else s.nextSpawn = rowBaseAt(diffNow()) * (s.biome.gap || 1) + Math.random() * 120;
+    else s.nextSpawn = (rowBaseAt(diffNow()) * (s.biome.gap || 1) + Math.random() * 120) * (s.chal && s.chal.blockMul || 1);
     if (s.haz.length) s.nextSpawn *= 1.25;   // thinner blocks while a hazard is around
     if (s.retry) { s.retry = false; s.nextSpawn = 70; }
   }
@@ -120,6 +121,7 @@ function update(rdt) {
     }
   }
   updateHazards(dt, dy);
+  if (s.chal) applyMods(s);
   s.obstacles = s.obstacles.filter(o => o.y < H + 10);
   for (const c of s.coins)                             // slipped past the ship uncollected: that chain is no longer clean
     if (!c.got && !c.missed && c.y > (s.lair ? H - 25 : s.py + 30)) { c.missed = true; if (c.chain) c.chain.broken = true; }
@@ -139,7 +141,7 @@ function update(rdt) {
     if (!c.got && Math.hypot(c.x - s.px, c.y - s.py) < c.r + s.r + build.magnet) {
       c.got = true; s.flash = 0.15;
       if (c.kind === 'silver') {
-        healBy(2, c.x, c.y, '+1 heart', '#e6f0ff');
+        healBy(2, c.x, c.y, '+1 heart', '#e6f0ff'); s.silvers = (s.silvers | 0) + 1;
         s.bursts.push({ x: c.x, y: c.y, t: 0, silver: true });
         continue;
       }
@@ -157,7 +159,7 @@ function update(rdt) {
         s.coinScore += pts; c.chain.earned += pts; s.normScore += ptsN; c.chain.earnedN += ptsN;
         if (gold) s.floats.push({ x: c.x, y: c.y - 14, t: 0, text: '+' + pts, color: '#ffd23f' });
       }
-      c.chain.got++; checkChain(c.chain);
+      c.chain.got++; s.gemsGot = (s.gemsGot | 0) + 1; checkChain(c.chain);
     }
   s.flash = Math.max(0, s.flash - rdt);
   s.score = L ? s.lockedScore : Math.floor(s.distScore) + s.coinScore;

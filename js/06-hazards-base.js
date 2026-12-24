@@ -31,7 +31,7 @@ function updateHazards(dt, dy) {
       if (pool.length) {
         let tot = 0; for (const n of pool) tot += HZ[n].w || 1;
         let r = Math.random() * tot, name = pool[0]; for (const n of pool) { r -= HZ[n].w || 1; if (r <= 0) { name = n; break; } }
-        HZ[name].spawn(s, dif); s.nextSpawn = Math.max(s.nextSpawn, HAZ_CLEAR); s.hzNext = hazGap(dif) * (HZ[name].gap || 1) * (.75 + Math.random() * .5);
+        HZ[name].spawn(s, dif); s.nextSpawn = Math.max(s.nextSpawn, HAZ_CLEAR); s.hzNext = hazGap(dif) * (HZ[name].gap || 1) * (.75 + Math.random() * .5) / (s.chal && s.chal.hazMul || 1);
       } else s.hzNext = 200;
     }
   }

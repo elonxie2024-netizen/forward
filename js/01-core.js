@@ -65,6 +65,7 @@ const TIER_HAZARDS = ['Normal blocks', 'Heavy red blocks appear', 'Black deadly 
 // Difficulty is continuous: 0 at the start, 5 at the end of tier 5. It climbs inside every biome, not just between tiers.
 function diffNow() {
   const s = state;
+  if (s.chal && s.chal.dif) return s.chal.dif[0] + (s.chal.dif[1] - s.chal.dif[0]) * clamp((s.dist - s.chal.dist0) / s.chal.len, 0, 1);     // a challenge sets its own climb
   const len = SEG_LEN[Math.min(s.tier, TIERS.length - 1)], within = clamp(1 - (s.segEnd - s.dist) / len, 0, 1);
   return .92 * Math.min(TIERS.length, s.tier + (s.bi + within) / s.order.length);   // eased ramp: the last tier should be as playable as the first
 }
@@ -73,7 +74,7 @@ const pDeadlyAt = d => d < 1.3 ? 0 : Math.min(0.08, 0.014 * (d - 1.3));
 const pSpecialAt = d => Math.min(.24, .07 + .035 * d);
 // Armor: golden half-hearts earned by healing when already full. They soak hits first and are lost at the next checkpoint.
 const MAX_ARMOR = 4;
-function takeHit(units) { const s = state, a = Math.min(s.armor || 0, units); s.armor = (s.armor || 0) - a; s.hp -= units - a; }
+function takeHit(units) { const s = state; s.hits = (s.hits | 0) + 1; const a = Math.min(s.armor || 0, units); s.armor = (s.armor || 0) - a; s.hp -= units - a; }
 function healBy(units, x, y, label, color) {
   const s = state, room = s.maxHp - s.hp, heal = Math.min(units, room), over = units - heal, arm = Math.min(over, MAX_ARMOR - (s.armor || 0));
   s.hp += heal; s.armor = (s.armor || 0) + arm;
@@ -147,7 +148,7 @@ function cardAt(x, y) {
 }
 // At later checkpoints the debrief offers the build menu again (hearts carry over).
 let swapMode = false;
-function startBuild(i) { build = BUILDS[i]; menuSel = i; swapMode = false; if (pendingChal) { const p = pendingChal; pendingChal = null; startChallenge(p.kind, p.day); return; } reset(); mode = 'debrief'; warmFloors(state.order); }
+function startBuild(i) { build = BUILDS[i]; menuSel = i; swapMode = false; if (pendingChal) { const p = pendingChal; pendingChal = null; startChallenge(p.kind, p.slot, p.act); return; } reset(); mode = 'debrief'; warmFloors(state.order); }
 function openSwap() { swapMode = true; menuSel = BUILDS.indexOf(build); mode = 'menu'; }
 function pickBuild(i) {
   if (!swapMode || state.cp.tier === 0) { startBuild(i); return; }   // at the starting line, a new pick is just a fresh start
@@ -221,7 +222,8 @@ addEventListener('keydown', e => {
     if (k === ' ' || k === 'Enter' || k === 'Escape') mode = 'home';
   } else {
     if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'a' || k === 'd' || (state.lair && (k === 'ArrowUp' || k === 'ArrowDown' || k === 'w' || k === 's'))) mouseX = null;
-    if (state.lair && state.lair.card) { if (k === ' ' || k === 'Enter') closeCard(); }
+    if (state.chal && state.chal.card) { if (k === ' ' || k === 'Enter') closeChalCard(); }
+    else if (state.lair && state.lair.card) { if (k === ' ' || k === 'Enter') closeCard(); }
     else if (inBT() && (k === ' ' || k === 'Enter')) fireShot();
     else if (state.over) {
       if (k === ' ' || k === 'Enter') respawn();                 // continue
@@ -245,6 +247,7 @@ cv.addEventListener('mousedown', e => {
   }
   if (mode === 'victory') { mode = 'home'; return; }
   if (state.over) { const [x, y] = canvasPos(e), d = DEATH_SWAP; if (x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h && !state.lair && !state.chal) { respawn(); openSwap(); } else respawn(); return; }   // swap builds at the checkpoint, never a fresh run
+  if (state.chal && state.chal.card) { closeChalCard(); return; }
   if (state.lair && state.lair.card) { closeCard(); return; }
   if (inBT()) { if (e.button === 0) fireShot(); return; }
   if (e.button === 0) mouseFwd = true;

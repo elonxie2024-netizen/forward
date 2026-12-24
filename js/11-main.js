@@ -83,10 +83,11 @@ function draw() {
     drawHeart(W - 24 - (s.maxHp / 2) * 28 - i * 28, 27, 22, clamp(((s.armor || 0) - i * 2) / 2, 0, 1), '#ffc93c');
   ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = '600 13px system-ui, sans-serif';
   ctx.shadowColor = 'rgba(0,0,0,.9)'; ctx.shadowBlur = L ? 0 : 4; ctx.fillStyle = 'rgba(255,255,255,.75)';
-  ctx.fillText(L ? s.biome.name : s.biome.name + ' ' + biomePct(s) + '%  ·  T' + (s.tier + 1) + '  ·  run ' + runPct(s) + '%', W - 16, 58);
+  ctx.fillText(L ? s.biome.name : s.chal ? s.biome.name + ' ' + biomePct(s) + '%' + (s.chal.level && s.chal.level.order.length > 1 ? '  ·  ' + (s.bi + 1) + ' of ' + s.chal.level.order.length : '') : s.biome.name + ' ' + biomePct(s) + '%  ·  T' + (s.tier + 1) + '  ·  run ' + runPct(s) + '%', W - 16, 58);
   ctx.shadowBlur = 0;
   drawProgress(s);
   if (L) drawLairHud(s);
+  if (s.chal && s.chal.level) drawChalGoal(s);
 
   // checkpoint countdown: a checkered finish line rolls in, and 3, 2, 1 appears
   if (!s.over && s.rem != null && s.rem < 1100) {
@@ -114,6 +115,7 @@ function draw() {
     ctx.globalAlpha = 1;
   }
 
+  if (s.chal && s.chal.card) drawChalCard(s);
   if (s.over && s.chal) drawChalOver(s);
   else if (s.over) {
     ctx.fillStyle = 'rgba(3,4,10,.7)'; ctx.fillRect(0, 0, W, H);
@@ -442,7 +444,7 @@ function drawMenu(dt) {
   ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
   ctx.font = '600 30px system-ui, sans-serif'; ctx.fillText(swapMode ? 'Change your build' : 'Choose your build', W / 2, 52);
   ctx.font = '15px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.6)';
-  ctx.fillText(swapMode ? 'Hearts carry over. Esc keeps your current build' : pendingChal ? 'Daily challenge  ·  ' + dayLabel(pendingChal.day) + '  ·  Esc goes back' : 'Click one, or press its number', W / 2, 76);
+  ctx.fillText(swapMode ? 'Hearts carry over. Esc keeps your current build' : pendingChal ? (pendingChal.kind === 'daily' ? 'Daily challenge' : pendingChal.kind === 'weekly' ? 'Weekly trial  ·  act ' + (pendingChal.act + 1) : 'Weekly gauntlet') + '  ·  ' + slotLabel(pendingChal.kind, pendingChal.slot) + '  ·  Esc goes back' : 'Click one, or press its number', W / 2, 76);
 
   BUILDS.forEach((b, i) => {
     const r = cardRect(i), sel = i === menuSel;

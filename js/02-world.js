@@ -120,7 +120,7 @@ function spawnChain() {
   const cx0 = 40 + Math.random() * (W - 80);
   const wave = (long ? 100 : 60) * Math.random(), freq = long ? 0.2 : 0.33;   // gentle enough to steer through
   const chain = { total: 0, got: 0, earned: 0, earnedN: 0, broken: false, done: false };
-  const healRate = HEAL_RATE * (B.heal ?? 1) * (1 + Math.min(1.5, s.dist / 29000));   // pluses get a bit more common over time
+  const healRate = HEAL_RATE * (B.heal ?? 1) * (1 + Math.min(1.5, s.dist / 29000)) * (s.chal && s.chal.healMul !== undefined ? s.chal.healMul : 1);   // pluses get a bit more common over time
   for (let i = 0; i < n; i++) {
     const kind = Math.random() < GOLD_RATE ? 'gold' : 'blue';
     const c = { x: clamp(cx0 + Math.sin(i * freq) * wave, 24, W - 24), y: -200 - i * 36, r: kind === 'blue' ? 8 : 11,
@@ -150,7 +150,7 @@ function checkChain(ch) {
     s.lair.meter = Math.min(1, s.lair.meter + METER.chain);
     s.floats.push({ x: s.px, y: s.py - 30, t: 0, text: 'CLEAN CHAIN', color: '#ffe066' });
   } else {
-    s.coinScore += ch.earned; s.normScore += ch.earnedN;   // doubles the chain
+    s.coinScore += ch.earned; s.normScore += ch.earnedN; s.chainsDone = (s.chainsDone | 0) + 1;   // doubles the chain
     s.floats.push({ x: s.px, y: s.py - 30, t: 0, text: 'CLEAN CHAIN x2  +' + ch.earned, color: '#ffe066' });
   }
   s.bursts.push({ x: s.px, y: s.py, t: 0, gold: true });
@@ -225,7 +225,7 @@ function setBiome(B) {
     s.prev = s.biome; s.fade = 0;
     for (const h of s.haz || []) if (h.fade === undefined) h.fade = 0;   // every hazard of the old place starts fading the moment you cross over, and is harmless from then on
   }
-  s.biome = B; showBanner(B.name, B.skill + '  ·  ' + 'Tier ' + (s.tier + 1)); }
+  s.biome = B; showBanner(B.name, B.skill + (s.chal ? '' : '  ·  ' + 'Tier ' + (s.tier + 1))); }
 
 function biomeHeal() {                                   // half a heart back at the start of every new biome
   const s = state; if (s.hp >= s.maxHp) return;
@@ -236,7 +236,8 @@ function advanceSegment() {
   const s = state;
   s.bi++;
   if (s.bi >= s.order.length) { if (s.chal) challengeDone(); else reachCheckpoint(); return; }
-  s.segEnd += SEG_LEN[s.tier]; setBiome(BIOMES[s.order[s.bi]]); biomeHeal();
+  s.segEnd += s.chal && s.chal.segLen ? s.chal.segLen : SEG_LEN[s.tier]; setBiome(BIOMES[s.order[s.bi]]); biomeHeal();
+  if (s.chal) chalSegment(s);
 }
 
 // Reached the end of a tier: save a checkpoint, show the debrief for everything coming next.
@@ -281,7 +282,7 @@ function die() {
 }
 
 function respawn() {                                   // from the death screen: back to the checkpoint briefing, not straight into the run
-  if (state.chal) { startChallenge(state.chal.kind, state.chal.day); return; }
+  if (state.chal) { chalRespawn(); return; }
   const s = state, cp = s.cp;
   s.over = false; s.inv = 2; s.px = W / 2; s.vx = 0; s.trail = []; s.floats = [];
   if (s.lair) {                                        // the lair briefing again before the retry
