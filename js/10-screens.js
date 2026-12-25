@@ -38,6 +38,7 @@ function drawHome(dt) {
   ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '700 44px system-ui, sans-serif'; ctx.fillText('FORWARD', W / 2, 74);
   ctx.font = '15px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillText('a runner that never stops', W / 2, 100);
   ctx.textAlign = 'right'; ctx.fillStyle = '#9ff'; ctx.font = '600 14px system-ui, sans-serif'; ctx.fillText('Shards  ' + save.shards, W - 20, 28);
+  { const sn = streakNow(), fz = save.streak.freezes; ctx.textAlign = 'left'; ctx.font = '600 14px system-ui, sans-serif'; ctx.fillStyle = sn ? '#ffb24a' : 'rgba(255,255,255,.5)'; ctx.fillText(sn ? 'Streak  ' + sn + (sn === 1 ? ' day' : ' days') : 'No streak yet', 20, 24); ctx.fillStyle = '#8fd4ff'; ctx.font = '12px system-ui, sans-serif'; ctx.fillText('Freezes ' + fz + '/' + MAX_FREEZES + (streakGap() > 0 && sn ? '  ·  ' + streakGap() + ' used next clear' : ''), 20, 41); }
   const hov = HOME_TILES.findIndex(t => mouseX !== null && inRect(t, mouseX, mouseY) && !t.off); if (hov >= 0) homeSel = hov;
   HOME_TILES.forEach((t, i) => {
     const sel = i === homeSel && !t.off;
@@ -50,22 +51,20 @@ function drawHome(dt) {
       const kind = t.id, slot = slotNow(kind);
       if (!hasData(kind)) { loadData(kind); tileText(t, [{ t: kind === 'daily' ? 'Daily Challenge' : 'Weekly Trial', f: big, c: '#fff', dy: 28 }, { t: 'Loading...' }]); }
       else {
-        const sp = pickSlot(kind, slot), m = slotMedal(kind, slot), st = streakNow(kind);
+        const sp = pickSlot(kind, slot), m = slotMedal(kind, slot);
         tileText(t, [{ t: kind === 'daily' ? 'Daily Challenge' : 'Weekly Trial', f: big, c: '#fff', dy: 26 }, { t: slotLabel(kind, slot), c: t.col, dy: 22 },
           { t: sp.title, f: '600 15px system-ui, sans-serif', c: '#fff', dy: 26 }, { t: kind === 'daily' ? biomeNames(sp.level) : '3 acts  ·  ' + (sp.acts[0].level.mods || []).map(k => MODS[k].name).join(', '), f: small, dy: 22 }]);
         if (kind === 'weekly') m.forEach((v, a) => drawMedal(t.x + 26 + a * 24, t.y + t.h - 56, v)); else drawMedal(t.x + 26, t.y + t.h - 56, m);
-        ctx.textAlign = 'left'; ctx.fillStyle = st ? '#ffb24a' : 'rgba(255,255,255,.5)'; ctx.font = '600 13px system-ui, sans-serif';
-        ctx.fillText(st ? 'Streak: ' + st + (st === 1 ? (kind === 'daily' ? ' day' : ' week') : (kind === 'daily' ? ' days' : ' weeks')) : 'Clear it to start a streak', t.x + 18, t.y + t.h - 30);
         ctx.fillStyle = t.col; ctx.font = small; ctx.fillText('Press ' + (kind === 'daily' ? 2 : 3), t.x + 18, t.y + t.h - 12);
       }
     } else if (t.id === 'gauntlet') {
       const kind = 'gauntlet', slot = slotNow(kind);
       if (!hasData(kind)) { loadData(kind); tileText(t, [{ t: 'Weekly Gauntlet', f: big, c: '#fff', dy: 28 }, { t: 'Loading...' }]); }
       else {
-        const sp = pickSlot(kind, slot), m = slotMedal(kind, slot), st = streakNow(kind);
-        tileText(t, [{ t: 'Weekly Gauntlet  ·  ' + sp.title, f: big, c: '#fff', dy: 28 }, { t: sp.blurb, f: '13px system-ui, sans-serif', dy: 22 }]);
-        drawMedal(t.x + 26, t.y + t.h - 22, m); ctx.textAlign = 'left'; ctx.fillStyle = st ? '#ffb24a' : 'rgba(255,255,255,.5)'; ctx.font = '600 13px system-ui, sans-serif';
-        ctx.fillText(st ? 'Streak: ' + st + (st === 1 ? ' week' : ' weeks') : slotLabel(kind, slot), t.x + 46, t.y + t.h - 17); ctx.textAlign = 'right'; ctx.fillStyle = t.col; ctx.font = small; ctx.fillText('Press 4', t.x + t.w - 16, t.y + t.h - 17);
+        const sp = pickSlot(kind, slot), m = slotMedal(kind, slot);
+        tileText(t, [{ t: 'Weekly Gauntlet  ·  ' + sp.title, f: big, c: '#fff', dy: 28 }, { t: sp.blurb.split('. ')[0].replace(/\.$/, '') + '.', f: '13px system-ui, sans-serif', dy: 22 }]);
+        drawMedal(t.x + 26, t.y + t.h - 22, m); ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = '600 13px system-ui, sans-serif';
+        ctx.fillText(slotLabel(kind, slot), t.x + 46, t.y + t.h - 17); ctx.textAlign = 'right'; ctx.fillStyle = t.col; ctx.font = small; ctx.fillText('Press 4', t.x + t.w - 16, t.y + t.h - 17);
       }
     } else if (t.id === 'archive') tileText(t, [{ t: 'Archive', f: big, c: '#fff', dy: 28 }, { t: 'Every past challenge. Press 5', f: '13px system-ui, sans-serif' }]);
     else tileText(t, [{ t: 'Skins', f: big, c: '#fff', dy: 28 }, { t: 'Look only, never gameplay', f: '13px system-ui, sans-serif' }]);
@@ -164,7 +163,7 @@ function drawResult() {
   const tx = goalTexts(sp); [1, 2, 3].forEach((m, i) => { const cx = W / 2 - 100 + i * 100; drawMedal(cx, 346, m, 8); ctx.fillStyle = r.medal >= m ? '#fff' : 'rgba(255,255,255,.45)'; ctx.font = '13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(tx[i], cx, 374); });
   const rows = [['Build', build.name], ['Time', Math.floor(c.time / 60) + ':' + String(Math.floor(c.time % 60)).padStart(2, '0')], ['Attempt', c.attempt]];
   if (c.level.cps) rows.push(['Falls', (s.falls | 0) + ((s.falls | 0) ? '  (-' + Math.round(penalty() * 100) + '% score)' : '')]);
-  rows.push(['Shards earned', '+' + r.reward]); rows.push([c.kind === 'weekly' ? 'Weekly streak' : c.kind === 'gauntlet' ? 'Gauntlet streak' : 'Daily streak', r.streak ? r.streak + (r.streakUp ? '  (extended)' : '') : 'none']);
+  rows.push(['Shards earned', '+' + r.reward]); rows.push(['Streak', r.streak ? r.streak + (r.streak === 1 ? ' day' : ' days') + (r.streakUp ? '  (extended)' : '') : 'none']); rows.push(['Freezes', r.freezes + ' of ' + MAX_FREEZES + (r.froze ? '  (used ' + r.froze + ')' : '')]);
   ctx.font = '16px system-ui, sans-serif'; rows.forEach((q, i) => { ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.textAlign = 'left'; ctx.fillText(q[0], 100, 424 + i * 30); ctx.fillStyle = '#fff'; ctx.textAlign = 'right'; ctx.fillText(String(q[1]), W - 100, 424 + i * 30); });
   for (const b of resBtnRects()) { ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 10); ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.stroke(); ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '600 16px system-ui, sans-serif'; ctx.fillText(b.t, b.x + b.w / 2, b.y + 29); }
 }

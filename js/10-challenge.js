@@ -5,15 +5,16 @@
 // Kinds: daily (one objective on one biome), weekly (three acts with a shared twist), gauntlet (one huge themed descent with zone checkpoints).
 
 const KINDS = ['daily', 'weekly', 'gauntlet'];
-const ASSET_V = 12;                                       // keep in step with the ?v= on the script tags (used when levels load on demand)
+const ASSET_V = 13;                                       // keep in step with the ?v= on the script tags (used when levels load on demand)
 
 // ---------- save data (this browser only) ----------
 const SAVE_KEY = 'fwd-save-v2';
 const save = (() => {
   let d = {}; try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') || {}; } catch (e) {}
   if (!d.migrated) { try { d.shards = (d.shards | 0) || (JSON.parse(localStorage.getItem('fwd-save-v1') || '{}').shards | 0); } catch (e) {} d.migrated = 1; }
-  d.shards |= 0; d.done = d.done || {}; d.tries = d.tries || {}; d.streaks = d.streaks || {};
-  for (const k of KINDS) d.streaks[k] = Object.assign({ streak: 0, last: -1 }, d.streaks[k]);
+  d.shards |= 0; d.done = d.done || {}; d.tries = d.tries || {};
+  if (!d.streak) { const o = (d.streaks || {}).daily || {}; d.streak = { n: o.streak | 0, last: o.last == null ? -1 : o.last, freezes: 0 }; }   // one streak, counted in days, with up to 3 banked freezes
+  delete d.streaks;
   return d;
 })();
 const writeSave = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
@@ -34,7 +35,9 @@ loadData.busy = {};
 const pickSlot = (kind, slot) => { const l = DATA[kind](); return l ? l[((slot % l.length) + l.length) % l.length] : null; };
 const specFor = (kind, slot, act) => { const sp = pickSlot(kind, slot); return sp ? (kind === 'weekly' ? sp.acts[act || 0] : sp) : null; };
 const keyOf = (kind, slot, act) => kind + ':' + slot + (kind === 'weekly' ? ':' + (act || 0) : '');
-const streakNow = kind => save.streaks[kind].last >= slotNow(kind) - 1 ? save.streaks[kind].streak : 0;
+const MAX_FREEZES = 3, FREEZE_EVERY = 7;
+const streakNow = () => { const s = save.streak, gap = dayNow() - s.last - 1; return s.last < 0 ? 0 : gap <= 0 ? s.n : gap <= s.freezes ? s.n : 0; };   // a missed day spends a freeze
+const streakGap = () => Math.max(0, dayNow() - save.streak.last - 1);
 const biomeNames = lv => lv.order.map(id => BIOMES[id] ? BIOMES[id].name : id).join(' · ');
 let pendingChal = null;                                   // set while the build menu is choosing a build for a challenge
 
@@ -195,15 +198,18 @@ function recordClear(s) {
   const better = rec.value === null || (g.low ? value < rec.value : value > rec.value); if (better) { rec.value = value; rec.build = build.id; }
   rec.medal = Math.max(rec.medal, medal); save.done[key] = rec;
   let reward = Math.max(0, MEDAL_PAY[medal] - MEDAL_PAY[pm]) * (kind === 'weekly' ? 2 : kind === 'gauntlet' ? 3 : 1), streakUp = false, weeklyDone = false;
-  const st = save.streaks[kind];
-  if (c.slot === slotNow(kind) && medal > 0 && st.last !== c.slot) {                       // the live challenge, cleared: the streak grows (a weekly needs all three acts)
+  const st = save.streak, today = dayNow(); let froze = 0;
+  if (c.slot === slotNow(kind) && medal > 0 && st.last !== today) {                       // any live challenge cleared today keeps the one streak going (a weekly needs all three acts)
     if (kind !== 'weekly' || [0, 1, 2].every(a => ((save.done[keyOf('weekly', c.slot, a)] || {}).medal | 0) > 0)) {
-      st.streak = st.last === c.slot - 1 ? st.streak + 1 : 1; st.last = c.slot; streakUp = true; weeklyDone = kind === 'weekly';
-      reward += 2 * Math.min(st.streak, 10) * (kind === 'daily' ? 1 : 2);
+      const gap = st.last < 0 ? 0 : today - st.last - 1;
+      if (st.last >= 0 && gap > 0 && gap <= st.freezes) { st.freezes -= gap; froze = gap; st.n++; } else if (st.last >= 0 && gap <= 0) st.n++; else st.n = 1;
+      st.last = today; streakUp = true; weeklyDone = kind === 'weekly';
+      if (st.n % FREEZE_EVERY === 0 && st.freezes < MAX_FREEZES) st.freezes++;
+      reward += 2 * Math.min(st.n, 10);
     }
   }
   save.shards += reward; writeSave();
-  c.result = { value, medal, pm, reward, streak: streakNow(kind), streakUp, weeklyDone, cleared: medal > 0, better };
+  c.result = { value, medal, pm, reward, streak: streakNow(), freezes: save.streak.freezes, froze, streakUp, weeklyDone, cleared: medal > 0, better };
 }
 
 // ---------- a stand-in player, used by the curator to judge how a level plays ----------

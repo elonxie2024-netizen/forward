@@ -8,7 +8,8 @@ What's new in Forward, newest first.
 - **Daily challenges are now objectives, not just a run through some biomes.** Each day has one goal on one biome: score big, cross it untouched, survive one hazard type again and again, collect clean chains, grab diamonds, catch the silver pluses or race the clock. Bronze, silver and gold medals, and some days add a rule such as lights out, fast forward or slippery steering. A card shows the biome and your medal targets before you start.
 
 ### Added
-- **Weekly Trial:** three acts a week with different goals, all played under one rule. Clear all three to keep your streak.
+- **Streak freezes:** you can bank up to three. A missed day spends one automatically instead of breaking your streak, and you earn a new one every 7 days of streak. There is now a single streak for daily, weekly and gauntlet clears, shown on the main menu.
+- **Weekly Trial:** three acts a week with different goals, all played under one rule. Clear all three and the week counts.
 - **Weekly Gauntlet:** one huge themed descent about two tiers long, starting easy and ending far harder than a normal biome. A fall sends you back to the start of the zone with half your hearts and costs 3% of your score.
 - The archive now has tabs for daily, weekly and gauntlet.
 - The goal and medal pips show at the top of the screen while you play.
@@ -18,7 +19,7 @@ What's new in Forward, newest first.
 ### Added
 - **A main menu,** with Normal Run, Daily Challenge and Archive. Weekly challenge, weekly gauntlet and skins are shown as coming soon.
 - **Daily Challenge:** one fixed level a day, the same for everyone. It changes at midnight UTC. Pick any build, retry as often as you like, and earn shards.
-- **Streaks:** clear each day's daily to build a streak. Shards grow with your streak.
+- **Streak:** clear a current challenge each day to build one streak. Shards grow with your streak.
 - **Archive:** play any past daily again. Its layout never changes.
 
 ### Changed
