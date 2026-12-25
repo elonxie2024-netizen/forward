@@ -5,7 +5,7 @@
 // Kinds: daily (one objective on one biome), weekly (three acts with a shared twist), gauntlet (one huge themed descent with zone checkpoints).
 
 const KINDS = ['daily', 'weekly', 'gauntlet'];
-const ASSET_V = 13;                                       // keep in step with the ?v= on the script tags (used when levels load on demand)
+const ASSET_V = 14;                                       // keep in step with the ?v= on the script tags (used when levels load on demand)
 
 // ---------- save data (this browser only) ----------
 const SAVE_KEY = 'fwd-save-v2';
@@ -35,7 +35,9 @@ loadData.busy = {};
 const pickSlot = (kind, slot) => { const l = DATA[kind](); return l ? l[((slot % l.length) + l.length) % l.length] : null; };
 const specFor = (kind, slot, act) => { const sp = pickSlot(kind, slot); return sp ? (kind === 'weekly' ? sp.acts[act || 0] : sp) : null; };
 const keyOf = (kind, slot, act) => kind + ':' + slot + (kind === 'weekly' ? ':' + (act || 0) : '');
-const MAX_FREEZES = 3, FREEZE_EVERY = 7;
+const MAX_FREEZES = 3, FREEZE_PRICE = 50;                  // freezes are only bought with shards, never won
+const canBuyFreeze = () => save.streak.freezes < MAX_FREEZES && save.shards >= FREEZE_PRICE;
+const buyFreeze = () => { if (!canBuyFreeze()) return false; save.shards -= FREEZE_PRICE; save.streak.freezes++; writeSave(); return true; };
 const streakNow = () => { const s = save.streak, gap = dayNow() - s.last - 1; return s.last < 0 ? 0 : gap <= 0 ? s.n : gap <= s.freezes ? s.n : 0; };   // a missed day spends a freeze
 const streakGap = () => Math.max(0, dayNow() - save.streak.last - 1);
 const biomeNames = lv => lv.order.map(id => BIOMES[id] ? BIOMES[id].name : id).join(' · ');
@@ -204,7 +206,6 @@ function recordClear(s) {
       const gap = st.last < 0 ? 0 : today - st.last - 1;
       if (st.last >= 0 && gap > 0 && gap <= st.freezes) { st.freezes -= gap; froze = gap; st.n++; } else if (st.last >= 0 && gap <= 0) st.n++; else st.n = 1;
       st.last = today; streakUp = true; weeklyDone = kind === 'weekly';
-      if (st.n % FREEZE_EVERY === 0 && st.freezes < MAX_FREEZES) st.freezes++;
       reward += 2 * Math.min(st.n, 10);
     }
   }

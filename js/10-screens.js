@@ -33,12 +33,14 @@ function slotMedal(kind, slot) {                          // best medal for a sl
   if (kind !== 'weekly') return (save.done[keyOf(kind, slot)] || {}).medal | 0;
   return [0, 1, 2].map(a => (save.done[keyOf('weekly', slot, a)] || {}).medal | 0);
 }
+const FREEZE_BTN = { x: W - 114, y: 34, w: 96, h: 22 };
 function drawHome(dt) {
   drawBackdrop(dt);
   ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '700 44px system-ui, sans-serif'; ctx.fillText('FORWARD', W / 2, 74);
   ctx.font = '15px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillText('a runner that never stops', W / 2, 100);
   ctx.textAlign = 'right'; ctx.fillStyle = '#9ff'; ctx.font = '600 14px system-ui, sans-serif'; ctx.fillText('Shards  ' + save.shards, W - 20, 28);
   { const sn = streakNow(), fz = save.streak.freezes; ctx.textAlign = 'left'; ctx.font = '600 14px system-ui, sans-serif'; ctx.fillStyle = sn ? '#ffb24a' : 'rgba(255,255,255,.5)'; ctx.fillText(sn ? 'Streak  ' + sn + (sn === 1 ? ' day' : ' days') : 'No streak yet', 20, 24); ctx.fillStyle = '#8fd4ff'; ctx.font = '12px system-ui, sans-serif'; ctx.fillText('Freezes ' + fz + '/' + MAX_FREEZES + (streakGap() > 0 && sn ? '  ·  ' + streakGap() + ' used next clear' : ''), 20, 41); }
+  { const b = FREEZE_BTN, ok = canBuyFreeze(); ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 8); ctx.fillStyle = ok ? 'rgba(143,212,255,.18)' : 'rgba(255,255,255,.05)'; ctx.fill(); ctx.strokeStyle = ok ? '#8fd4ff' : 'rgba(255,255,255,.2)'; ctx.lineWidth = 1; ctx.stroke(); ctx.textAlign = 'center'; ctx.font = '600 11px system-ui, sans-serif'; ctx.fillStyle = ok ? '#8fd4ff' : 'rgba(255,255,255,.35)'; ctx.fillText(save.streak.freezes >= MAX_FREEZES ? 'Freezes full' : 'Buy freeze · ' + FREEZE_PRICE, b.x + b.w / 2, b.y + 15); }
   const hov = HOME_TILES.findIndex(t => mouseX !== null && inRect(t, mouseX, mouseY) && !t.off); if (hov >= 0) homeSel = hov;
   HOME_TILES.forEach((t, i) => {
     const sel = i === homeSel && !t.off;
@@ -195,6 +197,7 @@ function modesKey(k) {                                    // returns true if it 
   if (mode === 'home') {
     const on = HOME_TILES.map((t, i) => t.off ? -1 : i).filter(i => i >= 0), ids = { 1: 'run', 2: 'daily', 3: 'weekly', 4: 'gauntlet', 5: 'archive' };
     if (ids[k]) homeAction(ids[k]);
+    else if (k === 'f' || k === 'F') buyFreeze();
     else if (k === 'ArrowDown' || k === 's' || k === 'ArrowRight' || k === 'd') homeSel = on[(on.indexOf(homeSel) + 1) % on.length];
     else if (k === 'ArrowUp' || k === 'w' || k === 'ArrowLeft' || k === 'a') homeSel = on[(on.indexOf(homeSel) + on.length - 1) % on.length];
     else if (k === ' ' || k === 'Enter') homeAction(HOME_TILES[homeSel].id);
@@ -213,7 +216,7 @@ function modesKey(k) {                                    // returns true if it 
   return false;
 }
 function modesClick(x, y) {
-  if (mode === 'home') { const t = HOME_TILES.find(t => !t.off && inRect(t, x, y)); if (t) homeAction(t.id); }
+  if (mode === 'home') { if (inRect(FREEZE_BTN, x, y)) { buyFreeze(); return; } const t = HOME_TILES.find(t => !t.off && inRect(t, x, y)); if (t) homeAction(t.id); }
   else if (mode === 'archive') {
     if (inRect(ARCH_BACK, x, y)) { mode = 'home'; return; }
     KINDS.forEach((k, i) => { if (inRect(archTabRect(i), x, y)) { archTab = i; archPage = 0; } });

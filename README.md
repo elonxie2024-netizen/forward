@@ -17,7 +17,7 @@ Forward is a top-down runner. Your ship never stops moving up the screen: dodge 
 - **Archive:** every past daily, weekly and gauntlet, playable any time. Only the current one counts toward your streak.
 - Clearing challenges earns shards. Skins are on the way.
 
-There is one streak for everything: clear any current challenge each day to keep it going. Miss a day and a freeze (you can bank up to three, and earn one every 7 days of streak) saves it automatically. Your clears, streak and shards are saved in your browser.
+There is one streak for everything: clear any current challenge each day to keep it going. Miss a day and a freeze (you can bank up to three; buy them with shards on the main menu) saves it automatically. Your clears, streak and shards are saved in your browser.
 
 ## Controls
 
